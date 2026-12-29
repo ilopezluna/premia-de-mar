@@ -25,7 +25,7 @@ export async function buildWorld(
 ): Promise<BuiltWorld> {
   const group = new THREE.Group();
   const terrain = createTerrainSampler(world.meta, world.elevation);
-  const pbr = await loadPbrLibrary();
+  const [pbr, skyAndSea] = await Promise.all([loadPbrLibrary(), createSkyAndSea()]);
 
   // Real DEM terrain mesh draped with high-res ICGC orthophoto
   const segX = Math.max(1, (world.elevation?.cols ?? 2) - 1);
@@ -55,9 +55,9 @@ export async function buildWorld(
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Sky dome (volumetric cumulus clouds + PMREM IBL) & animated Mediterranean sea
-  const skyAndSea = createSkyAndSea();
+  // Real 360-degree photographic Poly Haven sky + PMREM IBL & animated Mediterranean sea
   scene.add(skyAndSea.skyMesh);
+  scene.environmentIntensity = 0.72;
   group.add(skyAndSea.seaMesh);
 
   // 3,447 PBR buildings (4 Catalan facade styles, pitched terracotta roofs, parapets, AO)
@@ -85,9 +85,10 @@ export async function buildWorld(
   const sunLight = new THREE.DirectionalLight(0xffd2a0, 1.8);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.radius = 3;
   sunLight.shadow.camera.near = 50;
-  sunLight.shadow.camera.far = 3200;
-  const d = 1050;
+  sunLight.shadow.camera.far = 3600;
+  const d = 1200;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;

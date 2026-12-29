@@ -109,10 +109,10 @@ export function buildArchitecture(
   const group = new THREE.Group();
   const heroExclusion = [
     { lm: LANDMARKS.find((l) => l.id === 'sant-cristofol')!, r: 22 },
-    { lm: LANDMARKS.find((l) => l.id === 'can-manent')!, r: 16 },
-    { lm: LANDMARKS.find((l) => l.id === 'museu-estampacio')!, r: 22 },
-    { lm: LANDMARKS.find((l) => l.id === 'masia-ribas')!, r: 18 },
-    { lm: LANDMARKS.find((l) => l.id === 'estacio-rodalies')!, r: 18 },
+    { lm: LANDMARKS.find((l) => l.id === 'can-manent')!, r: 21 },
+    { lm: LANDMARKS.find((l) => l.id === 'museu-estampacio')!, r: 24 },
+    { lm: LANDMARKS.find((l) => l.id === 'masia-ribas')!, r: 20 },
+    { lm: LANDMARKS.find((l) => l.id === 'estacio-rodalies')!, r: 19 },
   ];
 
   const wallBuckets: Record<FacadeStyle, MeshBucket> = {
@@ -172,9 +172,9 @@ export function buildArchitecture(
     const wr = color.r;
     const wg = color.g;
     const wb = color.b;
-    // Contact ambient occlusion darkening at street level
-    const cBot: [number, number, number] = [wr * 0.62, wg * 0.61, wb * 0.6];
-    const cTop: [number, number, number] = [wr, wg, wb];
+    // Strong contact ambient occlusion darkening at street base (gives Buer-style grounded shadows)
+    const cBot: [number, number, number] = [wr * 0.52, wg * 0.51, wb * 0.5];
+    const cTop: [number, number, number] = [wr * 0.96, wg * 0.96, wb * 0.95];
 
     // Ensure CCW winding (viewed from +Y above) so exterior walls & normals point outward
     let area2 = 0;

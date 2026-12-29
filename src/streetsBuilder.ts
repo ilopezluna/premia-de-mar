@@ -396,64 +396,77 @@ export function buildStreetsAndLife(
   }
 
   if (regularTrees.length > 0) {
-    // Organic multi-cluster Mediterranean trees (3 overlapping foliage clusters per tree)
-    const trunkGeo = new THREE.CylinderGeometry(0.2, 0.34, 3.8, 6);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4636, roughness: 0.94 });
-    const crownGeo = new THREE.DodecahedronGeometry(2.1, 1);
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x4d7843, roughness: 0.9 });
+    // Botanical alpha-tested crossed foliage cards (3 angled leaf clusters per tree — soft, organic & photographic)
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 4.0, 6);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4a3a, roughness: 0.94 });
+    const cardGeo = new THREE.PlaneGeometry(6.8, 6.4);
+    const foliageMat = new THREE.MeshStandardMaterial({
+      map: pbr.foliage,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
 
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, regularTrees.length);
-    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, regularTrees.length * 3);
+    const crowns = new THREE.InstancedMesh(cardGeo, foliageMat, regularTrees.length * 3);
     crowns.castShadow = true;
     crowns.receiveShadow = true;
 
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
-    const clusterOffsets: [number, number, number, number][] = [
-      [0, 4.9, 0, 1.05],
-      [1.1, 4.1, 0.7, 0.78],
-      [-1.0, 4.2, -0.8, 0.82],
-    ];
 
     regularTrees.forEach((t, i) => {
-      const s = 0.75 + hash(t.x, t.z) * 0.65;
+      const s = 0.72 + hash(t.x, t.z) * 0.72;
       const rot = hash(t.z, t.x) * Math.PI * 2;
-      dummy.position.set(t.x, t.y + 1.9 * s, t.z);
+      dummy.position.set(t.x, t.y + 2.0 * s, t.z);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      clusterOffsets.forEach(([ox, oy, oz, cs], k) => {
-        const rx = ox * Math.cos(rot) - oz * Math.sin(rot);
-        const rz = ox * Math.sin(rot) + oz * Math.cos(rot);
-        dummy.position.set(t.x + rx * s, t.y + oy * s, t.z + rz * s);
-        dummy.rotation.set(k * 0.5, rot + k * 1.2, 0);
-        dummy.scale.set(s * cs * 1.12, s * cs * 0.82, s * cs * 1.12);
+      // Two crossed vertical cards + one gently tilted canopy crown card
+      for (let k = 0; k < 3; k++) {
+        if (k < 2) {
+          dummy.position.set(t.x, t.y + 5.1 * s, t.z);
+          dummy.rotation.set(0, rot + (k * Math.PI) / 2, 0);
+          dummy.scale.set(s, s, s);
+        } else {
+          dummy.position.set(t.x, t.y + 5.9 * s, t.z);
+          dummy.rotation.set(Math.PI / 2 - 0.18, rot + 0.6, 0, 'YXZ');
+          dummy.scale.set(s * 0.96, s * 0.96, s * 0.96);
+        }
         dummy.updateMatrix();
         crowns.setMatrixAt(i * 3 + k, dummy.matrix);
 
+        // Natural Mediterranean pine / olive / plane-tree tint variation
         col.setHSL(
-          0.25 + hash(t.x + k, t.z) * 0.07,
-          0.34 + k * 0.04,
-          0.26 + hash(t.x, t.z + k) * 0.12,
+          0.24 + hash(t.x + k, t.z) * 0.08,
+          0.16 + hash(t.z, t.x + k) * 0.14,
+          0.74 + hash(t.x, t.z + k) * 0.22,
         );
         crowns.setColorAt(i * 3 + k, col);
-      });
+      }
     });
     detailsGroup.add(trunks, crowns);
   }
 
   if (palmTrees.length > 0) {
-    // Realistic Mediterranean coastal palms with 6 arching fronds per crown
+    // Realistic Mediterranean coastal palms with 7 serrated alpha-tested arching fronds
     const pTrunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 7.6, 7);
     const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7b634b, roughness: 0.92 });
-    const frondGeo = new THREE.BoxGeometry(0.55, 0.12, 3.6);
-    frondGeo.translate(0, 0, 1.7);
-    const frondMat = new THREE.MeshStandardMaterial({ color: 0x4f7f42, roughness: 0.84 });
+    const frondGeo = new THREE.PlaneGeometry(1.9, 4.2);
+    frondGeo.rotateX(-Math.PI / 2);
+    frondGeo.translate(0, 0, 1.9);
+    const frondMat = new THREE.MeshStandardMaterial({
+      map: pbr.palmFrond,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.86,
+    });
 
     const trunks = new THREE.InstancedMesh(pTrunkGeo, pTrunkMat, palmTrees.length);
-    const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palmTrees.length * 6);
+    const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palmTrees.length * 7);
     fronds.castShadow = true;
 
     const dummy = new THREE.Object3D();
@@ -466,13 +479,13 @@ export function buildStreetsAndLife(
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      for (let f = 0; f < 6; f++) {
-        const yaw = baseRot + (f * Math.PI) / 3;
+      for (let f = 0; f < 7; f++) {
+        const yaw = baseRot + (f * Math.PI * 2) / 7;
         dummy.position.set(p.x, p.y + 7.5 * s, p.z);
-        dummy.rotation.set(0.32 + (f % 2) * 0.14, yaw, 0, 'YXZ');
+        dummy.rotation.set(0.3 + (f % 2) * 0.16, yaw, 0, 'YXZ');
         dummy.scale.setScalar(s);
         dummy.updateMatrix();
-        fronds.setMatrixAt(i * 6 + f, dummy.matrix);
+        fronds.setMatrixAt(i * 7 + f, dummy.matrix);
       }
     });
     detailsGroup.add(trunks, fronds);

@@ -383,7 +383,7 @@ export function buildHeroLandmarks(
     metalness: 0.15,
   });
 
-  // Build a photo-textured Catalan landmark building (real Wikimedia Commons facade on front/back + matching masonry sides & clay roof)
+  // Build an architecturally detailed photo-textured Catalan landmark (stone plinth, corner quoins, side facade texture, overhanging clay roof eaves)
   function buildPhotoLandmark(
     photoKey: string,
     w: number,
@@ -396,16 +396,28 @@ export function buildHeroLandmarks(
     const g = new THREE.Group();
     const photoTex = pbr.landmarkPhotos[photoKey];
     const frontMat = photoTex
-      ? new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.84, metalness: 0.04 })
-      : new THREE.MeshStandardMaterial({ color: sideColor, roughness: 0.86 });
+      ? new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.86, metalness: 0.03 })
+      : new THREE.MeshStandardMaterial({ color: sideColor, roughness: 0.88 });
     const sideMat = new THREE.MeshStandardMaterial({
       color: sideColor,
+      map: pbr.facades.casaDeCos.map,
       normalMap: pbr.facades.casaDeCos.normalMap,
       roughness: 0.88,
     });
+    const stoneTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xc8beae,
+      normalMap: pbr.pedestrian.normalMap,
+      roughness: 0.86,
+    });
     const topMat = new THREE.MeshStandardMaterial({ map: pbr.flatRoof.map, roughness: 0.88 });
 
-    // BoxGeometry material order: +X, -X, +Y, -Y, +Z (front), -Z (back)
+    // Ground stone plinth
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.9, d + 0.4), stoneTrimMat);
+    plinth.position.y = 0.45;
+    plinth.receiveShadow = true;
+    g.add(plinth);
+
+    // Main volume (+Z / -Z real Wikimedia photo facade, +X / -X textured Catalan shuttered walls)
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [
       sideMat,
       sideMat,
@@ -419,17 +431,32 @@ export function buildHeroLandmarks(
     body.receiveShadow = true;
     g.add(body);
 
+    // 3D stone corner quoins & eaves cornice for real architectural depth
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const quoin = new THREE.Mesh(new THREE.BoxGeometry(0.55, h, 0.55), stoneTrimMat);
+        quoin.position.set(sx * (w / 2), h / 2, sz * (d / 2));
+        quoin.castShadow = true;
+        g.add(quoin);
+      }
+    }
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.42, d + 0.9), stoneTrimMat);
+    cornice.position.y = h + 0.1;
+    cornice.castShadow = true;
+    g.add(cornice);
+
     if (pitchedRoof) {
       const roofShape = new THREE.Shape();
-      roofShape.moveTo(-w / 2 - 0.5, 0);
-      roofShape.lineTo(0, Math.min(3.6, w * 0.18));
-      roofShape.lineTo(w / 2 + 0.5, 0);
+      roofShape.moveTo(-w / 2 - 0.75, 0);
+      roofShape.lineTo(0, Math.min(3.8, w * 0.19));
+      roofShape.lineTo(w / 2 + 0.75, 0);
       roofShape.closePath();
-      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: d + 0.8, bevelEnabled: false });
-      roofGeo.translate(0, h, -(d + 0.8) / 2);
+      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: d + 1.4, bevelEnabled: false });
+      roofGeo.translate(0, h + 0.2, -(d + 1.4) / 2);
       const roofMat = new THREE.MeshStandardMaterial({
         map: pbr.terracottaRoof.map,
         normalMap: pbr.terracottaRoof.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughness: 0.84,
       });
       const roof = new THREE.Mesh(roofGeo, roofMat);

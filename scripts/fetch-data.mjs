@@ -6,13 +6,14 @@ import zlib from 'node:zlib';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(__dirname, '../public/world');
 
+// Wider 4.2 x 3.3 km coastal panorama including Premià de Dalt hills & neighboring coastline
 const BOUNDS = {
   centerLat: 41.4912,
   centerLon: 2.3578,
-  south: 41.4825,
-  north: 41.5005,
-  west: 2.3435,
-  east: 2.3725,
+  south: 41.4775,
+  north: 41.5075,
+  west: 2.3330,
+  east: 2.3820,
 };
 
 const COS_LAT = Math.cos((BOUNDS.centerLat * Math.PI) / 180);
@@ -111,8 +112,8 @@ async function fetchElevationGrid(widthM, heightM) {
     }
   }
 
-  const cols = 80;
-  const rows = 66;
+  const cols = 100;
+  const rows = 84;
   const values = [];
 
   for (let r = 0; r < rows; r++) {
@@ -206,7 +207,7 @@ function centroid(ring) {
 async function fetchOrthophoto() {
   const widthM = (BOUNDS.east - BOUNDS.west) * COS_LAT * M_PER_DEG;
   const heightM = (BOUNDS.north - BOUNDS.south) * M_PER_DEG;
-  const pxW = 3072;
+  const pxW = 3200;
   const pxH = Math.round((pxW * heightM) / widthM);
 
   const url =
@@ -233,9 +234,9 @@ async function fetchOsm() {
   way["highway"~"primary|secondary|tertiary|residential|pedestrian|living_street|unclassified|service|footway|cycleway"](${bbox});
   way["railway"="rail"](${bbox});
   way["man_made"~"pier|breakwater"](${bbox});
-  way["natural"~"beach|water"](${bbox});
+  way["natural"~"beach|water|wood|scrub"](${bbox});
   way["leisure"~"park|garden|pitch|marina"](${bbox});
-  way["landuse"~"grass|forest|meadow|recreation_ground"](${bbox});
+  way["landuse"~"grass|forest|meadow|recreation_ground|orchard"](${bbox});
   node["natural"="tree"](${bbox});
 );
 out body;
@@ -347,10 +348,13 @@ out skel qt;
     if (
       el.tags.leisure === 'park' ||
       el.tags.leisure === 'garden' ||
+      el.tags.natural === 'wood' ||
+      el.tags.natural === 'scrub' ||
       el.tags.landuse === 'grass' ||
       el.tags.landuse === 'forest' ||
       el.tags.landuse === 'meadow' ||
-      el.tags.landuse === 'recreation_ground'
+      el.tags.landuse === 'recreation_ground' ||
+      el.tags.landuse === 'orchard'
     ) {
       if (pts.length >= 4) greens.push(pts.slice(0, -1));
       continue;
@@ -369,10 +373,42 @@ out skel qt;
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ca'));
 
+  // Scatter dense realistic trees inside every park, garden, and hillside woodland polygon
+  function pointInPoly(px, pz, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, zi] = ring[i];
+      const [xj, zj] = ring[j];
+      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi + 1e-9) + xi) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
   const parkTrees = [...trees];
   for (const poly of greens) {
     const [cx, cz] = centroid(poly);
     parkTrees.push([cx, cz]);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of poly) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const step = 18;
+    for (let x = minX + 6; x < maxX - 4; x += step) {
+      for (let z = minZ + 6; z < maxZ - 4; z += step) {
+        if (parkTrees.length >= 2400) break;
+        const jx = x + (((Math.sin(x * 12.9 + z * 78.2) * 43758.5) % 1) * 8);
+        const jz = z + (((Math.sin(z * 19.3 + x * 41.7) * 23421.6) % 1) * 8);
+        if (pointInPoly(jx, jz, poly)) {
+          parkTrees.push([Math.round(jx * 10) / 10, Math.round(jz * 10) / 10]);
+        }
+      }
+      if (parkTrees.length >= 2400) break;
+    }
   }
 
   console.log(
