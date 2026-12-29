@@ -1,0 +1,107 @@
+{
+  "generatedAt": "2026-12-29T20:18:19.553Z",
+  "pbr": [
+    {
+      "key": "brick",
+      "id": "red_brick",
+      "license": "CC0 (Poly Haven)",
+      "files": {
+        "diff": "brick_diff.jpg",
+        "nor": "brick_nor.jpg",
+        "rough": "brick_rough.jpg"
+      }
+    },
+    {
+      "key": "plaster",
+      "id": "beige_wall_001",
+      "license": "CC0 (Poly Haven)",
+      "files": {
+        "diff": "plaster_diff.jpg",
+        "nor": "plaster_nor.jpg",
+        "rough": "plaster_rough.jpg"
+      }
+    },
+    {
+      "key": "terracotta",
+      "id": "roof_07",
+      "license": "CC0 (Poly Haven)",
+      "files": {
+        "diff": "terracotta_diff.jpg",
+        "nor": "terracotta_nor.jpg",
+        "rough": "terracotta_rough.jpg"
+      }
+    },
+    {
+      "key": "asphalt",
+      "id": "asphalt_02",
+      "license": "CC0 (Poly Haven)",
+      "files": {
+        "diff": "asphalt_diff.jpg",
+        "nor": "asphalt_nor.jpg",
+        "rough": "asphalt_rough.jpg"
+      }
+    },
+    {
+      "key": "cobble",
+      "id": "cobblestone_floor_08",
+      "license": "CC0 (Poly Haven)",
+      "files": {
+        "diff": "cobble_diff.jpg",
+        "nor": "cobble_nor.jpg",
+        "rough": "cobble_rough.jpg"
+      }
+    },
+    {
+      "key": "sand",
+      "id": "sand_01",
+      "license": "CC0 (Poly Haven)",
+      "files": {
+        "diff": "sand_diff.jpg",
+        "nor": "sand_nor.jpg",
+        "rough": "sand_rough.jpg"
+      }
+    }
+  ],
+  "landmarks": [
+    {
+      "key": "sant-cristofol",
+      "file": "landmarks/sant-cristofol.jpg",
+      "title": "File:Sant Cristòfol de Premià de Mar.jpg",
+      "artist": "Herodotptlomeu",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sant_Crist%C3%B2fol_de_Premi%C3%A0_de_Mar.jpg"
+    },
+    {
+      "key": "can-manent",
+      "file": "landmarks/can-manent.jpg",
+      "title": "File:161 Can Manent, camí Ral 54 (Premià de Mar).jpg",
+      "artist": "Enric",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:161_Can_Manent,_cam%C3%AD_Ral_54_(Premi%C3%A0_de_Mar).jpg"
+    },
+    {
+      "key": "fabrica-del-gas",
+      "file": "landmarks/fabrica-del-gas.jpg",
+      "title": "File:141 Antiga Fàbrica del Gas, c. Joan XXIII 2-8 (Premià de Mar).jpg",
+      "artist": "Enric",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:141_Antiga_F%C3%A0brica_del_Gas,_c._Joan_XXIII_2-8_(Premi%C3%A0_de_Mar).jpg"
+    },
+    {
+      "key": "masia-ribas",
+      "file": "landmarks/masia-ribas.jpg",
+      "title": "File:052 Can Ribes, c. Joaquim Ruyra 7-11 (Premià de Mar).jpg",
+      "artist": "Enric",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:052_Can_Ribes,_c._Joaquim_Ruyra_7-11_(Premi%C3%A0_de_Mar).jpg"
+    },
+    {
+      "key": "estacio",
+      "file": "landmarks/estacio.jpg",
+      "title": "File:Estació de Premià de Mar.jpg",
+      "artist": "Núria from El Masnou, Maresme",
+      "license": "CC BY 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Estaci%C3%B3_de_Premi%C3%A0_de_Mar.jpg"
+    }
+  ]
+}

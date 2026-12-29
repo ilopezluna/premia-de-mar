@@ -40,12 +40,15 @@ npm run dev
 - `npm test` — Run behavioral tests with Vitest
 - `npm run build` — Type-check and build the static production bundle into `dist/`
 - `npm run fetch-data` — Re-download and rebuild `public/world/premia.json` and `public/world/ortho.jpg` from OpenStreetMap, ICGC WMS, and Terrarium DEM tiles
+- `npm run fetch-textures` — Re-download Poly Haven CC0 PBR textures and Wikimedia Commons landmark photos into `public/textures/`
 
 ## Open Data & Credits
 
 - **Map, Buildings & Roads**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (`ODbL 1.0`, via Overpass API)
 - **Aerial Orthophoto**: [Institut Cartogràfic i Geològic de Catalunya (ICGC)](https://www.icgc.cat/) (`CC BY 4.0`)
 - **Elevation (DEM)**: [Mapzen / AWS Open Data Terrarium Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+- **PBR Surface Textures**: [Poly Haven](https://polyhaven.com/) (`CC0` — brick, plaster, terracotta tiles, asphalt, cobblestone, sand)
+- **Landmark Photography**: [Wikimedia Commons](https://commons.wikimedia.org/) contributors (`CC BY-SA 4.0` / `CC BY 2.0`, full per-file attribution in `public/textures/credits.json`)
 - **3D Engine & UI**: [Three.js](https://threejs.org/), [Vite](https://vite.dev/), [Lucide Icons](https://lucide.dev/), [Inter](https://rsms.me/inter/)
 
 ## License

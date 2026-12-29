@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { AtmosphereState } from './atmosphere';
 import { buildArchitecture } from './buildingsBuilder';
 import { buildHeroLandmarks } from './landmarks3d';
-import { createPbrLibrary } from './pbrTextures';
+import { loadPbrLibrary } from './pbrTextures';
 import { createSkyAndSea } from './skyAndSea';
 import { buildStreetsAndLife } from './streetsBuilder';
 import { createTerrainSampler, type TerrainSampler } from './terrain';
@@ -17,15 +17,15 @@ export interface BuiltWorld {
   update: (elapsed: number) => void;
 }
 
-export function buildWorld(
+export async function buildWorld(
   world: WorldData,
   orthoTexture: THREE.Texture,
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
-): BuiltWorld {
+): Promise<BuiltWorld> {
   const group = new THREE.Group();
   const terrain = createTerrainSampler(world.meta, world.elevation);
-  const pbr = createPbrLibrary();
+  const pbr = await loadPbrLibrary();
 
   // Real DEM terrain mesh draped with high-res ICGC orthophoto
   const segX = Math.max(1, (world.elevation?.cols ?? 2) - 1);

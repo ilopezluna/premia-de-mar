@@ -107,7 +107,13 @@ export function buildArchitecture(
   pbr: PbrLibrary,
 ): BuiltBuildings {
   const group = new THREE.Group();
-  const church = LANDMARKS[0];
+  const heroExclusion = [
+    { lm: LANDMARKS.find((l) => l.id === 'sant-cristofol')!, r: 22 },
+    { lm: LANDMARKS.find((l) => l.id === 'can-manent')!, r: 16 },
+    { lm: LANDMARKS.find((l) => l.id === 'museu-estampacio')!, r: 22 },
+    { lm: LANDMARKS.find((l) => l.id === 'masia-ribas')!, r: 18 },
+    { lm: LANDMARKS.find((l) => l.id === 'estacio-rodalies')!, r: 18 },
+  ];
 
   const wallBuckets: Record<FacadeStyle, MeshBucket> = {
     casaDeCos: makeBucket(),
@@ -146,8 +152,8 @@ export function buildArchitecture(
     cx /= ring.length;
     cz /= ring.length;
 
-    // Skip generic OSM footprint where our detailed Església de Sant Cristòfol sits
-    if (Math.hypot(cx - church.x, cz - church.z) < 22) continue;
+    // Skip generic OSM footprints where handcrafted photo-textured hero landmarks sit
+    if (heroExclusion.some((h) => Math.hypot(cx - h.lm.x, cz - h.lm.z) < h.r)) continue;
 
     const spanW = maxX - minX;
     const spanD = maxZ - minZ;
@@ -308,8 +314,8 @@ export function buildArchitecture(
   if (pitchedRoofBucket.pos.length > 0) {
     const mat = new THREE.MeshStandardMaterial({
       map: pbr.terracottaRoof.map,
-      bumpMap: pbr.terracottaRoof.bumpMap,
-      bumpScale: 0.38,
+      normalMap: pbr.terracottaRoof.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: pbr.terracottaRoof.roughnessMap,
       roughness: 0.85,
       metalness: 0.04,

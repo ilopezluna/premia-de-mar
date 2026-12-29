@@ -188,11 +188,11 @@ export function buildStreetsAndLife(
     }
   }
 
-  // Road materials (reactive to After Rain wetness!)
+  // Road materials (real Poly Haven photographic PBR + reactive to After Rain wetness)
   const majorMat = new THREE.MeshStandardMaterial({
     map: pbr.asphaltMajor.map,
-    bumpMap: pbr.asphaltMajor.bumpMap,
-    bumpScale: 0.14,
+    normalMap: pbr.asphaltMajor.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: pbr.asphaltMajor.roughnessMap,
     roughness: 0.86,
     metalness: 0.06,
@@ -202,8 +202,8 @@ export function buildStreetsAndLife(
   });
   const streetMat = new THREE.MeshStandardMaterial({
     map: pbr.asphaltStreet.map,
-    bumpMap: pbr.asphaltStreet.bumpMap,
-    bumpScale: 0.14,
+    normalMap: pbr.asphaltStreet.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: pbr.asphaltStreet.roughnessMap,
     roughness: 0.88,
     metalness: 0.05,
@@ -213,8 +213,8 @@ export function buildStreetsAndLife(
   });
   const pedMat = new THREE.MeshStandardMaterial({
     map: pbr.pedestrian.map,
-    bumpMap: pbr.pedestrian.bumpMap,
-    bumpScale: 0.18,
+    normalMap: pbr.pedestrian.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
     roughnessMap: pbr.pedestrian.roughnessMap,
     roughness: 0.86,
     metalness: 0.04,
@@ -224,8 +224,8 @@ export function buildStreetsAndLife(
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
     map: pbr.sidewalk.map,
-    bumpMap: pbr.sidewalk.bumpMap,
-    bumpScale: 0.12,
+    normalMap: pbr.sidewalk.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
     roughnessMap: pbr.sidewalk.roughnessMap,
     roughness: 0.88,
     metalness: 0.04,
@@ -301,8 +301,8 @@ export function buildStreetsAndLife(
     14,
     new THREE.MeshStandardMaterial({
       map: pbr.sand.map,
-      bumpMap: pbr.sand.bumpMap,
-      bumpScale: 0.14,
+      normalMap: pbr.sand.normalMap,
+      normalScale: new THREE.Vector2(0.5, 0.5),
       roughness: 0.94,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -316,8 +316,6 @@ export function buildStreetsAndLife(
     12,
     new THREE.MeshStandardMaterial({
       map: pbr.grass.map,
-      bumpMap: pbr.grass.bumpMap,
-      bumpScale: 0.16,
       roughness: 0.92,
       polygonOffset: true,
       polygonOffsetFactor: -1,

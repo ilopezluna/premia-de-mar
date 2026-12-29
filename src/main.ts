@@ -106,7 +106,7 @@ async function init() {
   const orthoTex = await new THREE.TextureLoader().loadAsync(orthoUrl);
 
   setLoading(75, t(lang, 'loading.buildings'));
-  const built = buildWorld(worldData, orthoTex, scene, renderer);
+  const built = await buildWorld(worldData, orthoTex, scene, renderer);
 
   const flyoverBar = document.getElementById('flyover-bar')!;
   const flyoverStopName = document.getElementById('flyover-stop-name')!;
@@ -274,6 +274,13 @@ async function init() {
   });
 
   // Places modal
+  const PLACE_THUMBS: Record<string, string> = {
+    'sant-cristofol': './textures/landmarks/sant-cristofol.jpg',
+    'can-manent': './textures/landmarks/can-manent.jpg',
+    'museu-estampacio': './textures/landmarks/fabrica-del-gas.jpg',
+    'masia-ribas': './textures/landmarks/masia-ribas.jpg',
+    'estacio-rodalies': './textures/landmarks/estacio.jpg',
+  };
   const placesFilter = document.getElementById('places-filter') as HTMLInputElement;
   const placesList = document.getElementById('places-list')!;
   function renderPlacesList() {
@@ -284,7 +291,8 @@ async function init() {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'place-card';
-      card.innerHTML = `<span class="place-card-name">${lm.name}</span><span class="place-card-cat">${lm.category[lang]}</span>`;
+      const thumb = PLACE_THUMBS[lm.id];
+      card.innerHTML = `${thumb ? `<img class="place-thumb" src="${thumb}" alt="" loading="lazy" />` : ''}<span class="place-card-name">${lm.name}</span><span class="place-card-cat">${lm.category[lang]}</span>`;
       card.addEventListener('click', () => {
         document.getElementById('places-modal')!.classList.add('hidden');
         if (controller.mode === 'flyover') setActiveMode('explore');

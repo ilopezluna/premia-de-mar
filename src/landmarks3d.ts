@@ -41,8 +41,8 @@ function buildSantCristofol(pbr: PbrLibrary, stainedGlassMat: THREE.MeshStandard
   });
   const roofMat = new THREE.MeshStandardMaterial({
     map: pbr.terracottaRoof.map,
-    bumpMap: pbr.terracottaRoof.bumpMap,
-    bumpScale: 0.35,
+    normalMap: pbr.terracottaRoof.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     color: 0xb65e3d,
     roughness: 0.82,
   });
@@ -238,8 +238,8 @@ function buildPavedPlazas(terrain: TerrainSampler, pbr: PbrLibrary): THREE.Group
   const g = new THREE.Group();
   const plazaMat = new THREE.MeshStandardMaterial({
     map: pbr.pedestrian.map,
-    bumpMap: pbr.pedestrian.bumpMap,
-    bumpScale: 0.16,
+    normalMap: pbr.pedestrian.normalMap,
+    normalScale: new THREE.Vector2(0.6, 0.6),
     roughnessMap: pbr.pedestrian.roughnessMap,
     roughness: 0.86,
     polygonOffset: true,
@@ -383,6 +383,64 @@ export function buildHeroLandmarks(
     metalness: 0.15,
   });
 
+  // Build a photo-textured Catalan landmark building (real Wikimedia Commons facade on front/back + matching masonry sides & clay roof)
+  function buildPhotoLandmark(
+    photoKey: string,
+    w: number,
+    h: number,
+    d: number,
+    sideColor: number,
+    pitchedRoof: boolean,
+    rotY = -0.34,
+  ): THREE.Group {
+    const g = new THREE.Group();
+    const photoTex = pbr.landmarkPhotos[photoKey];
+    const frontMat = photoTex
+      ? new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.84, metalness: 0.04 })
+      : new THREE.MeshStandardMaterial({ color: sideColor, roughness: 0.86 });
+    const sideMat = new THREE.MeshStandardMaterial({
+      color: sideColor,
+      normalMap: pbr.facades.casaDeCos.normalMap,
+      roughness: 0.88,
+    });
+    const topMat = new THREE.MeshStandardMaterial({ map: pbr.flatRoof.map, roughness: 0.88 });
+
+    // BoxGeometry material order: +X, -X, +Y, -Y, +Z (front), -Z (back)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [
+      sideMat,
+      sideMat,
+      topMat,
+      sideMat,
+      frontMat,
+      frontMat,
+    ]);
+    body.position.y = h / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+
+    if (pitchedRoof) {
+      const roofShape = new THREE.Shape();
+      roofShape.moveTo(-w / 2 - 0.5, 0);
+      roofShape.lineTo(0, Math.min(3.6, w * 0.18));
+      roofShape.lineTo(w / 2 + 0.5, 0);
+      roofShape.closePath();
+      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: d + 0.8, bevelEnabled: false });
+      roofGeo.translate(0, h, -(d + 0.8) / 2);
+      const roofMat = new THREE.MeshStandardMaterial({
+        map: pbr.terracottaRoof.map,
+        normalMap: pbr.terracottaRoof.normalMap,
+        roughness: 0.84,
+      });
+      const roof = new THREE.Mesh(roofGeo, roofMat);
+      roof.castShadow = true;
+      g.add(roof);
+    }
+
+    g.rotation.y = rotY;
+    return g;
+  }
+
   // 1. Església de Sant Cristòfol (authentic Premià de Mar architecture)
   const churchLm = LANDMARKS[0];
   const church = buildSantCristofol(pbr, stainedGlassMat);
@@ -392,13 +450,34 @@ export function buildHeroLandmarks(
   // 2. Paved central Catalan plazas
   group.add(buildPavedPlazas(terrain, pbr));
 
-  // 3. Museu de l'Estampació / Antiga Fàbrica del Gas chimney
-  const gasLm = LANDMARKS.find((l) => l.id === 'museu-estampacio')!;
-  const gas = buildFabricaDelGas();
-  gas.position.set(gasLm.x + 14, terrain.heightAt(gasLm.x + 14, gasLm.z) - 0.4, gasLm.z - 6);
-  group.add(gas);
+  // 3. Can Manent (1616 historic masia, Camí Ral 54 — real Wikimedia Commons facade)
+  const canManentLm = LANDMARKS.find((l) => l.id === 'can-manent')!;
+  const canManent = buildPhotoLandmark('can-manent', 20, 9.5, 14, 0xe8d9be, true, -0.34);
+  canManent.position.set(canManentLm.x, terrain.heightAt(canManentLm.x, canManentLm.z) - 0.4, canManentLm.z);
+  group.add(canManent);
 
-  // 4. Marina Port Premià piers & sailboats
+  // 4. Museu de l'Estampació / Antiga Fàbrica del Gas (real Wikimedia Commons brick facade + iconic chimney)
+  const gasLm = LANDMARKS.find((l) => l.id === 'museu-estampacio')!;
+  const gasHall = buildPhotoLandmark('fabrica-del-gas', 28, 10.5, 16, 0xb86646, true, -0.34);
+  gasHall.position.set(gasLm.x, terrain.heightAt(gasLm.x, gasLm.z) - 0.4, gasLm.z);
+  group.add(gasHall);
+  const gasChimney = buildFabricaDelGas();
+  gasChimney.position.set(gasLm.x + 17, terrain.heightAt(gasLm.x + 17, gasLm.z) - 0.4, gasLm.z - 6);
+  group.add(gasChimney);
+
+  // 5. Masia Ribas / Can Ribes (1881 eclectic masia — real Wikimedia Commons facade)
+  const ribasLm = LANDMARKS.find((l) => l.id === 'masia-ribas')!;
+  const ribas = buildPhotoLandmark('masia-ribas', 22, 11, 15, 0xe4d4bc, true, -0.34);
+  ribas.position.set(ribasLm.x, terrain.heightAt(ribasLm.x, ribasLm.z) - 0.4, ribasLm.z);
+  group.add(ribas);
+
+  // 6. Estació de Premià de Mar (R1 coastal station — real Wikimedia Commons facade)
+  const estacioLm = LANDMARKS.find((l) => l.id === 'estacio-rodalies')!;
+  const estacio = buildPhotoLandmark('estacio', 24, 7.5, 11, 0xe8e2d8, true, -0.34);
+  estacio.position.set(estacioLm.x, terrain.heightAt(estacioLm.x, estacioLm.z) - 0.4, estacioLm.z);
+  group.add(estacio);
+
+  // 7. Marina Port Premià piers & sailboats
   const marina = buildMarinaBoats(piers);
   group.add(marina.group);
 

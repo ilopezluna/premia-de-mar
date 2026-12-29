@@ -25,12 +25,12 @@ export const LANDMARKS: Landmark[] = [
     [-78, 46, 118],
     true,
   ),
-  // Marina Port Premià (Capitania & harbor basin)
+  // Marina Port Premià (center of harbor piers)
   makeLandmark(
     'marina-port',
     'Marina Port Premià',
-    696.6,
-    290.0,
+    860.0,
+    230.0,
     { ca: 'Port i mar', es: 'Puerto y mar', en: 'Harbor & sea' },
     [-165, 68, 190],
     true,
@@ -65,22 +65,22 @@ export const LANDMARKS: Landmark[] = [
     [95, 55, 115],
     false,
   ),
-  // Platja de Llevant (east of Marina)
+  // Platja de Llevant (east of Marina Port Premià)
   makeLandmark(
     'platja-llevant',
     'Platja de Llevant',
-    950.0,
-    115.0,
+    1120.0,
+    40.0,
     { ca: 'Platja', es: 'Playa', en: 'Beach' },
-    [-150, 68, 185],
+    [-160, 68, 185],
     true,
   ),
-  // Platja de Bellamar (west of harbor)
+  // Platja de Bellamar (west of Marina Port Premià; 41.48959, 2.36316)
   makeLandmark(
     'platja-bellamar',
     'Platja de Bellamar',
-    -320.0,
-    510.0,
+    430.0,
+    320.0,
     { ca: 'Platja', es: 'Playa', en: 'Beach' },
     [130, 65, 165],
     false,
