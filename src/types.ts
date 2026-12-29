@@ -22,6 +22,12 @@ export interface StreetEntry {
   z: number;
 }
 
+export interface ElevationGrid {
+  cols: number;
+  rows: number;
+  values: number[];
+}
+
 export interface WorldMeta {
   centerLat: number;
   centerLon: number;
@@ -36,9 +42,11 @@ export interface WorldMeta {
 
 export interface WorldData {
   meta: WorldMeta;
+  elevation?: ElevationGrid;
   buildings: Building[];
   roads: Road[];
   rails: [number, number][][];
+  piers?: [number, number][][];
   greens: [number, number][][];
   beaches: [number, number][][];
   trees: [number, number][];

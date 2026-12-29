@@ -106,14 +106,37 @@ async function init() {
   const orthoTex = await new THREE.TextureLoader().loadAsync(orthoUrl);
 
   setLoading(75, t(lang, 'loading.buildings'));
-  const built = buildWorld(worldData, orthoTex, scene);
+  const built = buildWorld(worldData, orthoTex, scene, renderer);
 
   const flyoverBar = document.getElementById('flyover-bar')!;
   const flyoverStopName = document.getElementById('flyover-stop-name')!;
 
-  const controller = new CameraController(camera, canvas, (stop) => {
-    flyoverStopName.textContent = stop.name;
-  });
+  function snapToStreet(x: number, z: number): [number, number] {
+    let bestX = x;
+    let bestZ = z;
+    let bestD2 = Infinity;
+    for (const road of worldData.roads) {
+      for (const [rx, rz] of road.p) {
+        const d2 = (rx - x) * (rx - x) + (rz - z) * (rz - z);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestX = rx;
+          bestZ = rz;
+        }
+      }
+    }
+    return [bestX, bestZ];
+  }
+
+  const controller = new CameraController(
+    camera,
+    canvas,
+    (stop) => {
+      flyoverStopName.textContent = stop.name;
+    },
+    built.terrain.heightAt,
+    snapToStreet,
+  );
 
   // Restore view from URL hash or start at Església de Sant Cristòfol
   const restored = decodeViewHash(window.location.hash);
@@ -125,8 +148,9 @@ async function init() {
     controller.setMode(restored.mode);
   } else {
     const start = LANDMARKS[0];
-    camera.position.set(start.x + start.camOffset[0], start.camOffset[1], start.z + start.camOffset[2]);
-    controller.controls.target.set(start.x, 4, start.z);
+    const gy = built.terrain.heightAt(start.x, start.z);
+    camera.position.set(start.x + start.camOffset[0], gy + start.camOffset[1], start.z + start.camOffset[2]);
+    controller.controls.target.set(start.x, gy + 8, start.z);
     controller.controls.update();
   }
 
@@ -512,7 +536,7 @@ async function init() {
     }
 
     controller.update(dt);
-    built.updateSea(elapsed);
+    built.update(elapsed);
     renderer.render(scene, camera);
 
     const heading = controller.getHeadingRadians();
@@ -523,7 +547,8 @@ async function init() {
       const w = window.innerWidth;
       const h = window.innerHeight;
       for (const { lm, el } of labelEls) {
-        projVec.set(lm.x, 22, lm.z);
+        const gy = built.terrain.heightAt(lm.x, lm.z);
+        projVec.set(lm.x, gy + 26, lm.z);
         const dist = camera.position.distanceTo(projVec);
         projVec.project(camera);
         const visible = projVec.z < 1 && dist < 1350 && Math.abs(projVec.x) <= 1.05 && Math.abs(projVec.y) <= 1.05;

@@ -1,0 +1,433 @@
+import * as THREE from 'three';
+import type { PbrLibrary } from './pbrTextures';
+import type { TerrainSampler } from './terrain';
+import type { Road } from './types';
+
+export interface BuiltStreets {
+  roadsGroup: THREE.Group;
+  detailsGroup: THREE.Group;
+  roadMaterials: THREE.MeshStandardMaterial[];
+  lampBulbMaterial: THREE.MeshStandardMaterial;
+  updateTraffic: (elapsed: number) => void;
+}
+
+interface RibbonBucket {
+  pos: number[];
+  norm: number[];
+  uv: number[];
+}
+
+function makeRibbon(): RibbonBucket {
+  return { pos: [], norm: [], uv: [] };
+}
+
+function addRibbonSegment(
+  b: RibbonBucket,
+  x1: number,
+  y1: number,
+  z1: number,
+  x2: number,
+  y2: number,
+  z2: number,
+  nx: number,
+  nz: number,
+  offsetLeft: number,
+  offsetRight: number,
+  u0: number,
+  u1: number,
+  vScale: number,
+) {
+  const len = Math.hypot(x2 - x1, z2 - z1);
+  const vLen = len / vScale;
+
+  const lx1 = x1 + nx * offsetLeft;
+  const lz1 = z1 + nz * offsetLeft;
+  const rx1 = x1 + nx * offsetRight;
+  const rz1 = z1 + nz * offsetRight;
+  const lx2 = x2 + nx * offsetLeft;
+  const lz2 = z2 + nz * offsetLeft;
+  const rx2 = x2 + nx * offsetRight;
+  const rz2 = z2 + nz * offsetRight;
+
+  // Two upward-facing (+Y) triangles
+  b.pos.push(lx1, y1, lz1, rx2, y2, rz2, rx1, y1, rz1, lx1, y1, lz1, lx2, y2, lz2, rx2, y2, rz2);
+  for (let i = 0; i < 6; i++) b.norm.push(0, 1, 0);
+  b.uv.push(u0, 0, u1, vLen, u1, 0, u0, 0, u0, vLen, u1, vLen);
+}
+
+function finalizeRibbon(b: RibbonBucket, mat: THREE.MeshStandardMaterial): THREE.Mesh | null {
+  if (b.pos.length === 0) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function hash(a: number, b: number): number {
+  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+export function buildStreetsAndLife(
+  roads: Road[],
+  rails: [number, number][][],
+  osmTrees: [number, number][],
+  terrain: TerrainSampler,
+  pbr: PbrLibrary,
+): BuiltStreets {
+  const roadsGroup = new THREE.Group();
+  const detailsGroup = new THREE.Group();
+
+  const majorB = makeRibbon();
+  const streetB = makeRibbon();
+  const pedB = makeRibbon();
+  const sidewalkB = makeRibbon();
+  const railB = makeRibbon();
+
+  const lampSpots: { x: number; y: number; z: number }[] = [];
+  const carSpots: { x: number; y: number; z: number; angle: number; color: number }[] = [];
+  const streetTrees: { x: number; y: number; z: number; palm: boolean }[] = [];
+
+  const CAR_COLORS = [0xe8ecef, 0x2b333b, 0x8f9aa3, 0x223c58, 0x8a3430, 0x454c54, 0xd4cfc4];
+
+  for (const road of roads) {
+    const pts = road.p;
+    if (pts.length < 2) continue;
+
+    let accDist = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.8) continue;
+
+      const nx = dz / len;
+      const nz = -dx / len;
+      const y1 = terrain.heightAt(x1, z1);
+      const y2 = terrain.heightAt(x2, z2);
+      const half = road.w * 0.5;
+
+      if (road.t === 'major') {
+        addRibbonSegment(majorB, x1, y1 + 0.34, z1, x2, y2 + 0.34, z2, nx, nz, -half, half, 0, 1, 14);
+        // Sidewalks flanking major roads
+        addRibbonSegment(sidewalkB, x1, y1 + 0.44, z1, x2, y2 + 0.44, z2, nx, nz, -half - 2.4, -half, 0, 1, 6);
+        addRibbonSegment(sidewalkB, x1, y1 + 0.44, z1, x2, y2 + 0.44, z2, nx, nz, half, half + 2.4, 0, 1, 6);
+      } else if (road.t === 'street') {
+        addRibbonSegment(streetB, x1, y1 + 0.3, z1, x2, y2 + 0.3, z2, nx, nz, -half, half, 0, 1, 10);
+        addRibbonSegment(sidewalkB, x1, y1 + 0.4, z1, x2, y2 + 0.4, z2, nx, nz, -half - 1.7, -half, 0, 1, 5);
+        addRibbonSegment(sidewalkB, x1, y1 + 0.4, z1, x2, y2 + 0.4, z2, nx, nz, half, half + 1.7, 0, 1, 5);
+      } else {
+        addRibbonSegment(pedB, x1, y1 + 0.36, z1, x2, y2 + 0.36, z2, nx, nz, -half, half, 0, 1, 6);
+      }
+
+      // Place streetlamps, parked cars, and avenue trees along segments
+      const step = road.t === 'major' ? 32 : 42;
+      let cursor = step - (accDist % step);
+      const angle = Math.atan2(dx, dz);
+
+      while (cursor < len) {
+        const t = cursor / len;
+        const px = x1 + dx * t;
+        const pz = z1 + dz * t;
+        const py = terrain.heightAt(px, pz);
+
+        if (lampSpots.length < 480 && (road.t === 'major' || hash(px, pz) > 0.45)) {
+          const side = hash(px + 2, pz) > 0.5 ? 1 : -1;
+          lampSpots.push({ x: px + nx * side * (half + 1.1), y: py, z: pz + nz * side * (half + 1.1) });
+        }
+
+        if (road.t !== 'ped' && carSpots.length < 340 && hash(pz, px) > 0.58) {
+          const side = hash(px, pz + 4) > 0.5 ? 1 : -1;
+          const colIdx = Math.floor(hash(px + 7, pz + 3) * CAR_COLORS.length);
+          carSpots.push({
+            x: px + nx * side * (half - 1.25),
+            y: py + 0.18,
+            z: pz + nz * side * (half - 1.25),
+            angle: side > 0 ? angle : angle + Math.PI,
+            color: CAR_COLORS[colIdx],
+          });
+        }
+
+        if (road.t === 'major' && streetTrees.length < 220 && hash(px * 0.5, pz * 0.5) > 0.52) {
+          const side = hash(pz + 9, px) > 0.5 ? 1 : -1;
+          const tx = px + nx * side * (half + 1.8);
+          const tz = pz + nz * side * (half + 1.8);
+          const ty = terrain.heightAt(tx, tz);
+          streetTrees.push({ x: tx, y: ty, z: tz, palm: tz > 175 && ty < 7 });
+        }
+
+        cursor += step;
+      }
+      accDist += len;
+    }
+  }
+
+  // Rodalies R1 coastal railway bed + rails
+  let longestRail: [number, number][] = [];
+  for (const pts of rails) {
+    if (pts.length > longestRail.length) longestRail = pts;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.8) continue;
+      const nx = dz / len;
+      const nz = -dx / len;
+      const y1 = terrain.heightAt(x1, z1) + 0.2;
+      const y2 = terrain.heightAt(x2, z2) + 0.2;
+      addRibbonSegment(railB, x1, y1, z1, x2, y2, z2, nx, nz, -2.4, 2.4, 0, 1, 6);
+    }
+  }
+
+  // Road materials (reactive to After Rain wetness!)
+  const majorMat = new THREE.MeshStandardMaterial({
+    map: pbr.asphaltMajor.map,
+    bumpMap: pbr.asphaltMajor.bumpMap,
+    bumpScale: 0.14,
+    roughnessMap: pbr.asphaltMajor.roughnessMap,
+    roughness: 0.86,
+    metalness: 0.06,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    side: THREE.DoubleSide,
+  });
+  const streetMat = new THREE.MeshStandardMaterial({
+    map: pbr.asphaltStreet.map,
+    bumpMap: pbr.asphaltStreet.bumpMap,
+    bumpScale: 0.14,
+    roughnessMap: pbr.asphaltStreet.roughnessMap,
+    roughness: 0.88,
+    metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    side: THREE.DoubleSide,
+  });
+  const pedMat = new THREE.MeshStandardMaterial({
+    map: pbr.pedestrian.map,
+    bumpMap: pbr.pedestrian.bumpMap,
+    bumpScale: 0.18,
+    roughnessMap: pbr.pedestrian.roughnessMap,
+    roughness: 0.86,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    side: THREE.DoubleSide,
+  });
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    map: pbr.sidewalk.map,
+    bumpMap: pbr.sidewalk.bumpMap,
+    bumpScale: 0.12,
+    roughnessMap: pbr.sidewalk.roughnessMap,
+    roughness: 0.88,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    side: THREE.DoubleSide,
+  });
+  const railMat = new THREE.MeshStandardMaterial({
+    color: 0x56524e,
+    roughness: 0.92,
+    metalness: 0.2,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    side: THREE.DoubleSide,
+  });
+
+  [
+    finalizeRibbon(majorB, majorMat),
+    finalizeRibbon(streetB, streetMat),
+    finalizeRibbon(pedB, pedMat),
+    finalizeRibbon(sidewalkB, sidewalkMat),
+    finalizeRibbon(railB, railMat),
+  ].forEach((m) => {
+    if (m) roadsGroup.add(m);
+  });
+
+  // Instanced Streetlamps
+  const lampBulbMaterial = new THREE.MeshStandardMaterial({
+    color: 0xfff0cc,
+    emissive: new THREE.Color(0xffbe55),
+    emissiveIntensity: 0.2,
+    roughness: 0.2,
+  });
+  if (lampSpots.length > 0) {
+    const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 6.2, 6);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2a3137, roughness: 0.5, metalness: 0.7 });
+    const bulbGeo = new THREE.SphereGeometry(0.32, 8, 8);
+    const poles = new THREE.InstancedMesh(poleGeo, poleMat, lampSpots.length);
+    const bulbs = new THREE.InstancedMesh(bulbGeo, lampBulbMaterial, lampSpots.length);
+    const dummy = new THREE.Object3D();
+
+    lampSpots.forEach((s, i) => {
+      dummy.position.set(s.x, s.y + 3.1, s.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      poles.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(s.x, s.y + 6.3, s.z);
+      dummy.updateMatrix();
+      bulbs.setMatrixAt(i, dummy.matrix);
+    });
+    detailsGroup.add(poles, bulbs);
+  }
+
+  // Instanced Parked Cars
+  if (carSpots.length > 0) {
+    const bodyGeo = new THREE.BoxGeometry(1.75, 0.72, 4.1);
+    const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.45 });
+    const cabinGeo = new THREE.BoxGeometry(1.48, 0.56, 2.0);
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x24303a, roughness: 0.18, metalness: 0.3 });
+
+    const bodies = new THREE.InstancedMesh(bodyGeo, bodyMat, carSpots.length);
+    const cabins = new THREE.InstancedMesh(cabinGeo, cabinMat, carSpots.length);
+    bodies.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    carSpots.forEach((c, i) => {
+      dummy.position.set(c.x, c.y + 0.46, c.z);
+      dummy.rotation.set(0, c.angle, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      bodies.setMatrixAt(i, dummy.matrix);
+      col.setHex(c.color);
+      bodies.setColorAt(i, col);
+
+      dummy.position.set(c.x, c.y + 1.05, c.z);
+      dummy.updateMatrix();
+      cabins.setMatrixAt(i, dummy.matrix);
+    });
+    detailsGroup.add(bodies, cabins);
+  }
+
+  // Instanced Trees (Mediterranean pines/plane trees + coastal palm trees)
+  const regularTrees: { x: number; y: number; z: number }[] = [];
+  const palmTrees: { x: number; y: number; z: number }[] = [];
+
+  for (const [x, z] of osmTrees) {
+    const y = terrain.heightAt(x, z);
+    if (z > 190 && y < 7) palmTrees.push({ x, y, z });
+    else regularTrees.push({ x, y, z });
+  }
+  for (const t of streetTrees) {
+    if (t.palm) palmTrees.push(t);
+    else regularTrees.push(t);
+  }
+
+  if (regularTrees.length > 0) {
+    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.6, 6);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4636, roughness: 0.94 });
+    const crownGeo = new THREE.IcosahedronGeometry(2.8, 1);
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x4b7742, roughness: 0.88 });
+
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, regularTrees.length);
+    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, regularTrees.length);
+    crowns.castShadow = true;
+    crowns.receiveShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    regularTrees.forEach((t, i) => {
+      const s = 0.78 + hash(t.x, t.z) * 0.65;
+      dummy.position.set(t.x, t.y + 1.8 * s, t.z);
+      dummy.rotation.set(0, hash(t.z, t.x) * Math.PI * 2, 0);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(t.x, t.y + 4.5 * s, t.z);
+      dummy.scale.set(s * 1.18, s * 0.88, s * 1.18);
+      dummy.updateMatrix();
+      crowns.setMatrixAt(i, dummy.matrix);
+
+      col.setHSL(0.27 + hash(t.x + 1, t.z) * 0.06, 0.36, 0.28 + hash(t.x, t.z + 2) * 0.11);
+      crowns.setColorAt(i, col);
+    });
+    detailsGroup.add(trunks, crowns);
+  }
+
+  if (palmTrees.length > 0) {
+    const pTrunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 7.2, 6);
+    const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7b634b, roughness: 0.92 });
+    const frondGeo = new THREE.ConeGeometry(3.2, 1.8, 7);
+    frondGeo.rotateX(Math.PI);
+    const frondMat = new THREE.MeshStandardMaterial({ color: 0x528246, roughness: 0.82 });
+
+    const trunks = new THREE.InstancedMesh(pTrunkGeo, pTrunkMat, palmTrees.length);
+    const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palmTrees.length);
+    fronds.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    palmTrees.forEach((p, i) => {
+      const s = 0.85 + hash(p.x, p.z) * 0.4;
+      dummy.position.set(p.x, p.y + 3.6 * s, p.z);
+      dummy.rotation.set(0.05, hash(p.z, p.x) * Math.PI * 2, 0.04);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(p.x, p.y + 7.2 * s, p.z);
+      dummy.rotation.set(0, hash(p.x, p.z) * Math.PI * 2, 0);
+      dummy.updateMatrix();
+      fronds.setMatrixAt(i, dummy.matrix);
+    });
+    detailsGroup.add(trunks, fronds);
+  }
+
+  // Animated Rodalies R1 commuter train gliding along the coastal railway
+  const trainGroup = new THREE.Group();
+  const carMat = new THREE.MeshStandardMaterial({ color: 0xf0f2f4, roughness: 0.3, metalness: 0.25 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe86b1a, roughness: 0.4 });
+  for (let c = -2; c <= 2; c++) {
+    const coach = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.4, 15.5), carMat);
+    coach.position.set(0, 2.0, c * 16.5);
+    coach.castShadow = true;
+    trainGroup.add(coach);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.55, 15.5), stripeMat);
+    stripe.position.set(0, 1.3, c * 16.5);
+    trainGroup.add(stripe);
+  }
+  if (longestRail.length >= 2) detailsGroup.add(trainGroup);
+
+  // Precompute cumulative distances along longest rail for smooth train motion
+  const railCum: number[] = [0];
+  for (let i = 1; i < longestRail.length; i++) {
+    const [x1, z1] = longestRail[i - 1];
+    const [x2, z2] = longestRail[i];
+    railCum.push(railCum[i - 1] + Math.hypot(x2 - x1, z2 - z1));
+  }
+  const railTotal = railCum[railCum.length - 1] || 1;
+
+  function updateTraffic(elapsed: number) {
+    if (longestRail.length < 2) return;
+    // Ping-pong along the R1 coastal line at ~18 m/s
+    const cycle = (elapsed * 18) % (railTotal * 2);
+    const dist = cycle <= railTotal ? cycle : railTotal * 2 - cycle;
+    let idx = 0;
+    while (idx < railCum.length - 2 && railCum[idx + 1] < dist) idx++;
+    const segLen = Math.max(0.001, railCum[idx + 1] - railCum[idx]);
+    const t = (dist - railCum[idx]) / segLen;
+    const [x1, z1] = longestRail[idx];
+    const [x2, z2] = longestRail[idx + 1];
+    const x = x1 + (x2 - x1) * t;
+    const z = z1 + (z2 - z1) * t;
+    trainGroup.position.set(x, terrain.heightAt(x, z) + 0.25, z);
+    trainGroup.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+  }
+
+  return {
+    roadsGroup,
+    detailsGroup,
+    roadMaterials: [majorMat, streetMat, pedMat, sidewalkMat],
+    lampBulbMaterial,
+    updateTraffic,
+  };
+}

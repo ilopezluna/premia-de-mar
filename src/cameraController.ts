@@ -26,13 +26,19 @@ export class CameraController {
   private draggingWalk = false;
   private lastPointer = { x: 0, y: 0 };
   private onFlyoverStop?: (lm: Landmark) => void;
+  private heightAt: (x: number, z: number) => number;
+  private snapToStreet: (x: number, z: number) => [number, number];
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
     readonly domElement: HTMLElement,
     onFlyoverStop?: (lm: Landmark) => void,
+    heightAt: (x: number, z: number) => number = () => 0,
+    snapToStreet: (x: number, z: number) => [number, number] = (x, z) => [x, z],
   ) {
     this.onFlyoverStop = onFlyoverStop;
+    this.heightAt = heightAt;
+    this.snapToStreet = snapToStreet;
     this.controls = new OrbitControls(camera, domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
@@ -80,9 +86,8 @@ export class CameraController {
       this.camera.getWorldDirection(dir);
       this.walkYaw = Math.atan2(-dir.x, -dir.z);
       this.walkPitch = 0;
-      const tx = this.controls.target.x;
-      const tz = this.controls.target.z;
-      this.camera.position.set(tx, 1.8, tz);
+      const [sx, sz] = this.snapToStreet(this.controls.target.x, this.controls.target.z);
+      this.camera.position.set(sx, this.heightAt(sx, sz) + 2.1, sz);
     } else if (mode === 'flyover') {
       this.controls.enabled = false;
       this.flyoverPaused = false;
@@ -111,20 +116,22 @@ export class CameraController {
   }
 
   flyToLandmark(lm: Landmark, duration = 1.4) {
-    const endTarget = new THREE.Vector3(lm.x, 4, lm.z);
+    const gy = this.heightAt(lm.x, lm.z);
+    const endTarget = new THREE.Vector3(lm.x, gy + 6, lm.z);
     const endPos =
       this.mode === 'walk'
-        ? new THREE.Vector3(lm.x, 1.8, lm.z + 25)
-        : new THREE.Vector3(lm.x + lm.camOffset[0], lm.camOffset[1], lm.z + lm.camOffset[2]);
+        ? new THREE.Vector3(lm.x, gy + 1.85, lm.z + 25)
+        : new THREE.Vector3(lm.x + lm.camOffset[0], gy + lm.camOffset[1], lm.z + lm.camOffset[2]);
     this.flyTo(endPos, endTarget, duration);
   }
 
   flyToPoint(x: number, z: number, distance = 150, duration = 1.2) {
-    const endTarget = new THREE.Vector3(x, 0, z);
+    const gy = this.heightAt(x, z);
+    const endTarget = new THREE.Vector3(x, gy + 1, z);
     const endPos =
       this.mode === 'walk'
-        ? new THREE.Vector3(x, 1.8, z)
-        : new THREE.Vector3(x - distance * 0.5, distance * 0.6, z + distance * 0.85);
+        ? new THREE.Vector3(x, gy + 1.85, z)
+        : new THREE.Vector3(x - distance * 0.5, gy + distance * 0.6, z + distance * 0.85);
     this.flyTo(endPos, endTarget, duration);
   }
 
@@ -215,7 +222,7 @@ export class CameraController {
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this.camera.position.addScaledVector(forward, -speed);
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.camera.position.addScaledVector(right, speed);
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.camera.position.addScaledVector(right, -speed);
-      this.camera.position.y = 1.8;
+      this.camera.position.y = this.heightAt(this.camera.position.x, this.camera.position.z) + 1.85;
 
       const lookDir = new THREE.Vector3(
         -Math.sin(this.walkYaw) * Math.cos(this.walkPitch),

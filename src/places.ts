@@ -33,7 +33,7 @@ export const LANDMARKS: Landmark[] = [
     41.4911,
     2.3578,
     { ca: 'Patrimoni', es: 'Patrimonio', en: 'Heritage' },
-    [-110, 95, 160],
+    [-78, 46, 118],
     true,
   ),
   makeLandmark(
@@ -42,7 +42,7 @@ export const LANDMARKS: Landmark[] = [
     41.4878,
     2.3652,
     { ca: 'Port i mar', es: 'Puerto y mar', en: 'Harbor & sea' },
-    [-190, 125, 220],
+    [-165, 68, 190],
     true,
   ),
   makeLandmark(

@@ -3,7 +3,8 @@ import { t, nextLang } from '../src/i18n';
 import { LANDMARKS, searchLocations, findNearestLocation } from '../src/places';
 import { computeAtmosphere, TIME_PRESETS } from '../src/atmosphere';
 import { encodeViewHash, decodeViewHash } from '../src/urlState';
-import type { StreetEntry } from '../src/types';
+import { createTerrainSampler } from '../src/terrain';
+import type { StreetEntry, WorldMeta } from '../src/types';
 
 describe('i18n', () => {
   it('translates UI labels in Catalan, Spanish, and English', () => {
@@ -97,5 +98,32 @@ describe('urlState', () => {
   it('returns null for invalid hashes', () => {
     expect(decodeViewHash('')).toBeNull();
     expect(decodeViewHash('#invalid/abc')).toBeNull();
+  });
+});
+
+describe('terrain elevation sampler', () => {
+  const meta: WorldMeta = {
+    centerLat: 41.4912,
+    centerLon: 2.3578,
+    south: 41.4825,
+    north: 41.5005,
+    west: 2.3435,
+    east: 2.3725,
+    widthM: 100,
+    heightM: 100,
+    generatedAt: '2026-01-01',
+  };
+
+  it('bilinearly interpolates terrain height and clamps outside bounds', () => {
+    const sampler = createTerrainSampler(meta, {
+      cols: 2,
+      rows: 2,
+      values: [20, 40, 0, 10], // north-west 20, north-east 40, south-west 0, south-east 10
+    });
+
+    expect(sampler.heightAt(0, 0)).toBeCloseTo(17.5, 5);
+    expect(sampler.heightAt(-50, -50)).toBeCloseTo(20, 5);
+    expect(sampler.heightAt(50, 50)).toBeCloseTo(10, 5);
+    expect(sampler.heightAt(500, 500)).toBeCloseTo(10, 5);
   });
 });
