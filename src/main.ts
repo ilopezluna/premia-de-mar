@@ -276,10 +276,14 @@ async function init() {
   // Places modal
   const PLACE_THUMBS: Record<string, string> = {
     'sant-cristofol': './textures/landmarks/sant-cristofol.jpg',
-    'can-manent': './textures/landmarks/can-manent.jpg',
+    'marina-port': './textures/landmarks/club-nautic.jpg',
     'museu-estampacio': './textures/landmarks/fabrica-del-gas.jpg',
-    'masia-ribas': './textures/landmarks/masia-ribas.jpg',
+    ajuntament: './textures/landmarks/ajuntament.jpg',
+    'can-manent': './textures/landmarks/can-manent.jpg',
     'estacio-rodalies': './textures/landmarks/estacio.jpg',
+    'masia-ribas': './textures/landmarks/masia-ribas.jpg',
+    biblioteca: './textures/landmarks/biblioteca.jpg',
+    'pavello-municipal': './textures/landmarks/pavello.jpg',
   };
   const placesFilter = document.getElementById('places-filter') as HTMLInputElement;
   const placesList = document.getElementById('places-list')!;

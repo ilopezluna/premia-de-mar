@@ -504,7 +504,30 @@ export function buildHeroLandmarks(
   estacio.position.set(estacioLm.x, terrain.heightAt(estacioLm.x, estacioLm.z) - 0.4, estacioLm.z);
   group.add(estacio);
 
-  // 7. Marina Port Premià piers & sailboats
+  // 7. Ajuntament de Premià de Mar (Plaça de l'Ajuntament — real Wikimedia Commons facade)
+  const ajuntLm = LANDMARKS.find((l) => l.id === 'ajuntament')!;
+  const ajunt = buildPhotoLandmark('ajuntament', 22, 11, 14, 0xeee8de, true, 0.4);
+  ajunt.position.set(ajuntLm.x - 1.5, terrain.heightAt(ajuntLm.x, ajuntLm.z - 20) - 0.4, ajuntLm.z - 21);
+  group.add(ajunt);
+
+  // 8. Biblioteca Municipal Martí Rosselló i Lloveras (real Wikimedia Commons facade)
+  const bibLm = LANDMARKS.find((l) => l.id === 'biblioteca')!;
+  const bib = buildPhotoLandmark('biblioteca', 28, 10, 18, 0xe6e4e0, false, 0.39);
+  bib.position.set(bibLm.x, terrain.heightAt(bibLm.x, bibLm.z) - 0.4, bibLm.z);
+  group.add(bib);
+
+  // 9. Pavelló Municipal / Poliesportiu (real Wikimedia Commons facade)
+  const pavLm = LANDMARKS.find((l) => l.id === 'pavello-municipal')!;
+  const pav = buildPhotoLandmark('pavello', 36, 11, 24, 0xe0e2e4, false, 0.39);
+  pav.position.set(pavLm.x, terrain.heightAt(pavLm.x, pavLm.z) - 0.4, pavLm.z);
+  group.add(pav);
+
+  // 10. Club Nàutic / Capitania at Marina Port Premià (real Wikimedia Commons facade)
+  const nautic = buildPhotoLandmark('club-nautic', 24, 8, 14, 0xf2f0ec, false, 0.39);
+  nautic.position.set(696.6, terrain.heightAt(696.6, 218.2) - 0.3, 218.2);
+  group.add(nautic);
+
+  // 11. Marina Port Premià piers & sailboats
   const marina = buildMarinaBoats(piers);
   group.add(marina.group);
 

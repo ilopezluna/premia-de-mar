@@ -42,8 +42,23 @@ const WIKIMEDIA_LANDMARKS = [
   },
   {
     key: 'ajuntament',
-    title: 'File:Ajuntament de Premià de Mar.jpg',
+    title: 'File:Catalonia Premià De Mar Ajuntament.JPG',
     fallbackQuery: "Ajuntament Premià de Mar",
+  },
+  {
+    key: 'biblioteca',
+    title: 'File:Biblioteca Martí Rosselló i Lloveras.jpg',
+    fallbackQuery: 'Biblioteca Martí Rosselló',
+  },
+  {
+    key: 'pavello',
+    title: 'File:Poliesportiu de Premià de Mar.jpg',
+    fallbackQuery: 'Poliesportiu Premià de Mar',
+  },
+  {
+    key: 'club-nautic',
+    title: 'File:Club Nàutic Premià.jpg',
+    fallbackQuery: 'Club Nàutic Premià',
   },
   {
     key: 'estacio',

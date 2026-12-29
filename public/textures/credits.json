@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T20:18:19.553Z",
+  "generatedAt": "2026-12-29T21:46:00.301Z",
   "pbr": [
     {
       "key": "brick",
@@ -94,6 +94,38 @@
       "artist": "Enric",
       "license": "CC BY-SA 4.0",
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:052_Can_Ribes,_c._Joaquim_Ruyra_7-11_(Premi%C3%A0_de_Mar).jpg"
+    },
+    {
+      "key": "ajuntament",
+      "file": "landmarks/ajuntament.jpg",
+      "title": "File:Catalonia Premià De Mar Ajuntament.JPG",
+      "artist": "Friviere",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Catalonia_Premi%C3%A0_De_Mar_Ajuntament.JPG"
+    },
+    {
+      "key": "biblioteca",
+      "file": "landmarks/biblioteca.jpg",
+      "title": "File:Biblioteca Martí Rosselló i Lloveras.jpg",
+      "artist": "Friviere",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Biblioteca_Mart%C3%AD_Rossell%C3%B3_i_Lloveras.jpg"
+    },
+    {
+      "key": "pavello",
+      "file": "landmarks/pavello.jpg",
+      "title": "File:Poliesportiu de Premià de Mar.jpg",
+      "artist": "Friviere",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Poliesportiu_de_Premi%C3%A0_de_Mar.jpg"
+    },
+    {
+      "key": "club-nautic",
+      "file": "landmarks/club-nautic.jpg",
+      "title": "File:Club Nàutic Premià.jpg",
+      "artist": "Herodotptlomeu",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Club_N%C3%A0utic_Premi%C3%A0.jpg"
     },
     {
       "key": "estacio",

@@ -466,6 +466,10 @@ export async function loadPbrLibrary(): Promise<PbrLibrary> {
     loadTiledTex('./textures/landmarks/can-manent.jpg', true),
     loadTiledTex('./textures/landmarks/fabrica-del-gas.jpg', true),
     loadTiledTex('./textures/landmarks/masia-ribas.jpg', true),
+    loadTiledTex('./textures/landmarks/ajuntament.jpg', true),
+    loadTiledTex('./textures/landmarks/biblioteca.jpg', true),
+    loadTiledTex('./textures/landmarks/pavello.jpg', true),
+    loadTiledTex('./textures/landmarks/club-nautic.jpg', true),
     loadTiledTex('./textures/landmarks/estacio.jpg', true),
   ]);
 
@@ -476,7 +480,17 @@ export async function loadPbrLibrary(): Promise<PbrLibrary> {
     return toTex(c, false);
   })();
 
-  const landmarkKeys = ['sant-cristofol', 'can-manent', 'fabrica-del-gas', 'masia-ribas', 'estacio'];
+  const landmarkKeys = [
+    'sant-cristofol',
+    'can-manent',
+    'fabrica-del-gas',
+    'masia-ribas',
+    'ajuntament',
+    'biblioteca',
+    'pavello',
+    'club-nautic',
+    'estacio',
+  ];
   const landmarkPhotos: Record<string, THREE.Texture> = {};
   landmarkKeys.forEach((k, idx) => {
     const tex = landmarkLoaded[idx];

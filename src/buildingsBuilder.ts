@@ -84,12 +84,17 @@ export function buildArchitecture(
   orthoSampler: OrthoColorSampler,
 ): BuiltBuildings {
   const group = new THREE.Group();
+  const ajuntLm = LANDMARKS.find((l) => l.id === 'ajuntament')!;
   const heroExclusion = [
-    { lm: LANDMARKS.find((l) => l.id === 'sant-cristofol')!, r: 22 },
-    { lm: LANDMARKS.find((l) => l.id === 'can-manent')!, r: 21 },
-    { lm: LANDMARKS.find((l) => l.id === 'museu-estampacio')!, r: 24 },
-    { lm: LANDMARKS.find((l) => l.id === 'masia-ribas')!, r: 20 },
-    { lm: LANDMARKS.find((l) => l.id === 'estacio-rodalies')!, r: 19 },
+    { x: LANDMARKS[0].x, z: LANDMARKS[0].z, r: 22 },
+    { x: LANDMARKS.find((l) => l.id === 'can-manent')!.x, z: LANDMARKS.find((l) => l.id === 'can-manent')!.z, r: 21 },
+    { x: LANDMARKS.find((l) => l.id === 'museu-estampacio')!.x, z: LANDMARKS.find((l) => l.id === 'museu-estampacio')!.z, r: 24 },
+    { x: LANDMARKS.find((l) => l.id === 'masia-ribas')!.x, z: LANDMARKS.find((l) => l.id === 'masia-ribas')!.z, r: 20 },
+    { x: LANDMARKS.find((l) => l.id === 'estacio-rodalies')!.x, z: LANDMARKS.find((l) => l.id === 'estacio-rodalies')!.z, r: 19 },
+    { x: ajuntLm.x - 1.5, z: ajuntLm.z - 21, r: 18 },
+    { x: LANDMARKS.find((l) => l.id === 'biblioteca')!.x, z: LANDMARKS.find((l) => l.id === 'biblioteca')!.z, r: 24 },
+    { x: LANDMARKS.find((l) => l.id === 'pavello-municipal')!.x, z: LANDMARKS.find((l) => l.id === 'pavello-municipal')!.z, r: 28 },
+    { x: 696.6, z: 218.2, r: 18 },
   ];
 
   // Build spatial grid of building bounding boxes to detect blind party walls (parets mitgeres)
@@ -181,7 +186,7 @@ export function buildArchitecture(
     cx /= ring.length;
     cz /= ring.length;
 
-    if (heroExclusion.some((h) => Math.hypot(cx - h.lm.x, cz - h.lm.z) < h.r)) continue;
+    if (heroExclusion.some((h) => Math.hypot(cx - h.x, cz - h.z) < h.r)) continue;
 
     const spanW = box.maxX - box.minX;
     const spanD = box.maxZ - box.minZ;
