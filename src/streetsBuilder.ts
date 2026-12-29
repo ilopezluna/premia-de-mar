@@ -295,9 +295,8 @@ export function buildStreetsAndLife(
     roadsGroup.add(mesh);
   }
 
-  // Coastal Passeig Marítim promenade + golden Mediterranean sand beach between N-II/R1 and the sea
+  // Coastal Passeig Marítim promenade, palms & umbrellas along the real ICGC orthophoto beach
   // (derived directly from the real R1 coastal rail track, excluding Marina Port Premià harbor basin)
-  const sandB = makeRibbon();
   const promB = makeRibbon();
   const umbrellaSpots: { x: number; y: number; z: number; color: number }[] = [];
   const UMBRELLA_COLORS = [0xd9534f, 0x3b82b6, 0xe8b84b, 0x3e8e68, 0xf2f0eb];
@@ -306,7 +305,6 @@ export function buildStreetsAndLife(
     for (let i = 0; i < pts.length - 1; i++) {
       let [x1, z1] = pts[i];
       let [x2, z2] = pts[i + 1];
-      // Ensure West -> East orientation so right-hand normal (+dz, -dx) points SE toward the sea
       if (x2 < x1) {
         [x1, z1, x2, z2] = [x2, z2, x1, z1];
       }
@@ -315,7 +313,6 @@ export function buildStreetsAndLife(
       const len = Math.hypot(dx, dz);
       if (len < 2) continue;
 
-      // Seaward unit normal (points SE: nx > 0, nz > 0)
       let nx = -dz / len;
       let nz = dx / len;
       if (nz < 0) {
@@ -324,38 +321,14 @@ export function buildStreetsAndLife(
       }
 
       const midX = (x1 + x2) * 0.5;
-      // Keep Marina Port Premià basin clear of sand (x between 625 and 1055)
       if (midX > 625 && midX < 1055) continue;
-
-      // Sample actual DEM terrain height at every vertex so promenade & beach sit cleanly ON TOP of ground down to the water
-      const lx1 = x1 + nx * 13;
-      const lz1 = z1 + nz * 13;
-      const rx1 = x1 + nx * 62;
-      const rz1 = z1 + nz * 62;
-      const lx2 = x2 + nx * 13;
-      const lz2 = z2 + nz * 13;
-      const rx2 = x2 + nx * 62;
-      const rz2 = z2 + nz * 62;
 
       const py1 = terrain.heightAt(x1 + nx * 9, z1 + nz * 9) + 0.42;
       const py2 = terrain.heightAt(x2 + nx * 9, z2 + nz * 9) + 0.42;
       // Passeig Marítim stone promenade (+5m to +13m seaward of R1)
       addRibbonSegment(promB, x1, py1, z1, x2, py2, z2, nx, nz, 5, 13, 0, 1.5, 8);
 
-      // Golden sand beach (+13m to +62m seaward of R1, reaching the Mediterranean shoreline)
-      const syL1 = terrain.heightAt(lx1, lz1) + 0.34;
-      const syL2 = terrain.heightAt(lx2, lz2) + 0.34;
-      const syR1 = terrain.heightAt(rx1, rz1) + 0.16;
-      const syR2 = terrain.heightAt(rx2, rz2) + 0.16;
-      const vLen = len / 20;
-      sandB.pos.push(
-        lx1, syL1, lz1, rx2, syR2, rz2, rx1, syR1, rz1,
-        lx1, syL1, lz1, lx2, syL2, lz2, rx2, syR2, rz2,
-      );
-      for (let k = 0; k < 6; k++) sandB.norm.push(0, 1, 0);
-      sandB.uv.push(0, 0, 3, vLen, 3, 0, 0, 0, 0, vLen, 3, vLen);
-
-      // Add coastal palm trees along Passeig Marítim & beach umbrellas across the sand
+      // Coastal palm trees along Passeig Marítim & beach umbrellas on the real light-sand orthophoto beach
       const steps = Math.max(1, Math.floor(len / 28));
       for (let s = 1; s <= steps; s++) {
         const t = s / (steps + 1);
@@ -367,12 +340,12 @@ export function buildStreetsAndLife(
         streetTrees.push({ x: palmX, y: terrain.heightAt(palmX, palmZ) + 0.35, z: palmZ, palm: true });
 
         if (umbrellaSpots.length < 110 && hash(px, pz) > 0.35) {
-          const dist = 22 + hash(pz, px) * 28;
+          const dist = 20 + hash(pz, px) * 26;
           const ux = px + nx * dist;
           const uz = pz + nz * dist;
           umbrellaSpots.push({
             x: ux,
-            y: terrain.heightAt(ux, uz) + 0.24,
+            y: terrain.heightAt(ux, uz) + 0.12,
             z: uz,
             color: UMBRELLA_COLORS[Math.floor(hash(px + 3, pz + 7) * UMBRELLA_COLORS.length)],
           });
@@ -381,19 +354,8 @@ export function buildStreetsAndLife(
     }
   }
 
-  const sandMat = new THREE.MeshStandardMaterial({
-    map: pbr.sand.map,
-    normalMap: pbr.sand.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.94,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    side: THREE.DoubleSide,
-  });
   const promMesh = finalizeRibbon(promB, pedMat);
   if (promMesh) roadsGroup.add(promMesh);
-  const sandMesh = finalizeRibbon(sandB, sandMat);
-  if (sandMesh) roadsGroup.add(sandMesh);
 
   if (umbrellaSpots.length > 0) {
     const poleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 5);
@@ -424,7 +386,15 @@ export function buildStreetsAndLife(
     beaches,
     0.22,
     14,
-    sandMat,
+    new THREE.MeshStandardMaterial({
+      map: pbr.sand.map,
+      normalMap: pbr.sand.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.94,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      side: THREE.DoubleSide,
+    }),
   );
 
   buildFlatPolygons(
