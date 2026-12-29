@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { classifyFromOrthoRgb, type OrthoColorSampler } from './orthoSampler';
 import type { FacadeStyle, PbrLibrary } from './pbrTextures';
 import { LANDMARKS } from './places';
 import type { TerrainSampler } from './terrain';
@@ -24,40 +25,6 @@ function makeBucket(): MeshBucket {
 function hash2(x: number, z: number): number {
   const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
   return s - Math.floor(s);
-}
-
-// Richer Catalan / Maresme color variety so adjacent buildings read distinctly
-const STYLE_TINTS: Record<FacadeStyle, number[]> = {
-  casaDeCos: [0xfaf6ee, 0xf2dfc2, 0xe8c7a6, 0xedd3be, 0xe2e8ea, 0xf5e8cf],
-  obraVista: [0xf4e6dc, 0xe6d4c8, 0xffece0, 0xdfd0c4], // brick texture already carries terracotta color
-  eixampleStucco: [0xeed6b8, 0xe5bfa0, 0xf0e4d0, 0xd8c9b8, 0xe2cbb2, 0xcdc4b8],
-  coastalWhite: [0xffffff, 0xf7f4ee, 0xf2efe8, 0xeaeef0],
-  modernGray: [0xdad8d2, 0xcac6be, 0xe4e0d8, 0xbec0c2],
-  industrial: [0xd8dce0, 0xcfd3d6, 0xe0d6c8],
-};
-
-function chooseStyle(b: Building, cx: number, cz: number, spanMin: number, seed: number): FacadeStyle {
-  if (b.k === 'industrial') return 'industrial';
-  if (b.k === 'house') return 'casaDeCos';
-
-  // Historic Nucli Antic around Sant Cristòfol has many traditional narrow cases de cos
-  const distOldTown = Math.hypot(cx, cz);
-  if (distOldTown < 240 && spanMin < 11 && b.h <= 11 && seed < 0.62) {
-    return 'casaDeCos';
-  }
-
-  // Seafront / coastal strip (+Z > 110) has bright whitewashed coastal apartments & modern blocks
-  if (cz > 110) {
-    if (seed < 0.45) return 'coastalWhite';
-    if (seed < 0.72) return 'obraVista';
-    return 'modernGray';
-  }
-
-  // Main Premià de Mar urban fabric: mix of Catalan obra vista brick, warm stucco, modern gray & coastal white
-  if (seed < 0.34) return 'obraVista';
-  if (seed < 0.64) return 'eixampleStucco';
-  if (seed < 0.82) return 'coastalWhite';
-  return 'modernGray';
 }
 
 function effectiveHeight(b: Building): number {
@@ -99,6 +66,7 @@ export function buildArchitecture(
   buildings: Building[],
   terrain: TerrainSampler,
   pbr: PbrLibrary,
+  orthoSampler: OrthoColorSampler,
 ): BuiltBuildings {
   const group = new THREE.Group();
   const heroExclusion = [
@@ -120,7 +88,6 @@ export function buildArchitecture(
   const pitchedRoofBucket = makeBucket();
   const flatRoofBucket = makeBucket();
 
-  const color = new THREE.Color();
   const tmpA = new THREE.Vector3();
   const tmpB = new THREE.Vector3();
   const tmpN = new THREE.Vector3();
@@ -153,22 +120,22 @@ export function buildArchitecture(
     const spanD = maxZ - minZ;
     const spanMin = Math.min(spanW, spanD);
     const seed = hash2(cx, cz);
-    const style = chooseStyle(b, cx, cz, spanMin, seed);
     const height = effectiveHeight(b);
+
+    // Sample the real ICGC orthophoto pixel at this building's centroid
+    const [or, og, ob] = orthoSampler.sampleRgb(cx, cz);
+    const profile = classifyFromOrthoRgb(or, og, ob, b.k, height, seed);
+    const style = profile.style;
 
     const baseElev = terrain.heightAt(cx, cz);
     const foundationY = baseElev - 2.6;
     const roofY = baseElev + height;
     const bucket = wallBuckets[style];
 
-    const pal = STYLE_TINTS[style];
-    color.setHex(pal[Math.floor(seed * pal.length) % pal.length]);
-    const wr = color.r;
-    const wg = color.g;
-    const wb = color.b;
-    // Strong contact ambient occlusion darkening at street base (gives Buer-style grounded shadows)
-    const cBot: [number, number, number] = [wr * 0.52, wg * 0.51, wb * 0.5];
-    const cTop: [number, number, number] = [wr * 0.96, wg * 0.96, wb * 0.95];
+    const [wr, wg, wb] = profile.wallColor;
+    // Gentle contact ambient occlusion at street base (keeps Mediterranean walls bright and luminous)
+    const cBot: [number, number, number] = [wr * 0.72, wg * 0.71, wb * 0.7];
+    const cTop: [number, number, number] = [wr, wg, wb];
 
     // Ensure CCW winding (viewed from +Y above) so exterior walls & normals point outward
     let area2 = 0;
@@ -179,11 +146,11 @@ export function buildArchitecture(
     }
     const pts = area2 > 0 ? [...ring].reverse() : ring;
 
-    // Authentic Premià de Mar roof mix: ~70% flat Catalan terrats, ~30% pitched clay tile (houses & cases de cos)
+    // Pitched clay-tile roof only where OSM specifies or real orthophoto shows terracotta tiles on low houses
     const isPitched =
       b.r === 'gabled' ||
       b.r === 'hipped' ||
-      (style === 'casaDeCos' && spanW < 26 && spanD < 26 && pts.length <= 10 && seed > 0.2);
+      (profile.isTerracottaRoof && height <= 10.5 && spanW < 24 && spanD < 24 && pts.length <= 10);
 
     const parapetH = isPitched ? 0 : 0.9;
     const wallTopY = roofY + parapetH;
@@ -217,11 +184,10 @@ export function buildArchitecture(
     }
 
     if (isPitched) {
-      const ridgeH = Math.min(3.2, Math.max(1.3, spanMin * 0.22));
+      const ridgeH = Math.min(3.0, Math.max(1.2, spanMin * 0.21));
       const apexY = roofY + ridgeH;
-      const tint = 0.85 + seed * 0.28;
-      const rc: [number, number, number] = [tint, tint * 0.95, tint * 0.91];
-      const rcEave: [number, number, number] = [rc[0] * 0.8, rc[1] * 0.8, rc[2] * 0.8];
+      const rc: [number, number, number] = profile.roofColor;
+      const rcEave: [number, number, number] = [rc[0] * 0.85, rc[1] * 0.85, rc[2] * 0.85];
 
       for (let i = 0; i < pts.length; i++) {
         const [x1, z1] = pts[i];
@@ -240,13 +206,10 @@ export function buildArchitecture(
         pitchedRoofBucket.col.push(...rcEave, ...rcEave, ...rc);
       }
     } else {
-      // Flat Catalan terrat (terracotta pavers or light gravel depending on building style)
+      // Flat Catalan terrat tinted directly with the building's real ICGC aerial roof color
       const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
       const faces = THREE.ShapeUtils.triangulateShape(contour, []);
-      const isGravel = style === 'modernGray' || style === 'industrial';
-      const rc: [number, number, number] = isGravel
-        ? [0.78 + seed * 0.12, 0.8 + seed * 0.12, 0.82 + seed * 0.12]
-        : [0.92 + seed * 0.16, 0.84 + seed * 0.14, 0.78 + seed * 0.12];
+      const rc: [number, number, number] = profile.roofColor;
 
       for (const [a, bIdx, cIdx] of faces) {
         const pa = pts[a];

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AtmosphereState } from './atmosphere';
 import { buildArchitecture } from './buildingsBuilder';
 import { buildHeroLandmarks } from './landmarks3d';
+import { createOrthoColorSampler } from './orthoSampler';
 import { loadPbrLibrary } from './pbrTextures';
 import { createSkyAndSea } from './skyAndSea';
 import { buildStreetsAndLife } from './streetsBuilder';
@@ -61,8 +62,9 @@ export async function buildWorld(
   scene.environmentIntensity = 0.72;
   group.add(skyAndSea.seaMesh);
 
-  // 3,447 PBR buildings (4 Catalan facade styles, pitched terracotta roofs, parapets, AO)
-  const arch = buildArchitecture(world.buildings, terrain, pbr);
+  // 10,637 real Catastro + OSM buildings colored directly from the aligned ICGC orthophoto
+  const orthoSampler = createOrthoColorSampler(world.meta, orthoTexture.image as HTMLImageElement | null);
+  const arch = buildArchitecture(world.buildings, terrain, pbr, orthoSampler);
   group.add(arch.group);
 
   // Custom hero landmarks (Església de Sant Cristòfol, Fàbrica del Gas chimney, Marina boats)

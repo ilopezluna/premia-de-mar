@@ -4,6 +4,7 @@ import { LANDMARKS, searchLocations, findNearestLocation } from '../src/places';
 import { computeAtmosphere, TIME_PRESETS } from '../src/atmosphere';
 import { encodeViewHash, decodeViewHash } from '../src/urlState';
 import { createTerrainSampler } from '../src/terrain';
+import { classifyFromOrthoRgb } from '../src/orthoSampler';
 import type { StreetEntry, WorldMeta } from '../src/types';
 
 describe('i18n', () => {
@@ -140,5 +141,18 @@ describe('terrain elevation sampler', () => {
     });
     expect(sampler.offsetZ).toBeLessThan(-140);
     expect(sampler.heightAt(sampler.offsetX, sampler.offsetZ)).toBeCloseTo(17.5, 5);
+  });
+});
+
+describe('ICGC orthophoto building color classifier', () => {
+  it('classifies bright white roofs as coastalWhite and warm red roofs as terracotta', () => {
+    const white = classifyFromOrthoRgb(0.85, 0.84, 0.82, 'residential', 14, 0.5);
+    expect(white.style).toBe('coastalWhite');
+    expect(white.isTerracottaRoof).toBe(false);
+    expect(white.wallColor[0]).toBeGreaterThan(0.88);
+
+    const terra = classifyFromOrthoRgb(0.68, 0.44, 0.34, 'residential', 14, 0.6);
+    expect(terra.isTerracottaRoof).toBe(true);
+    expect(terra.style).toBe('obraVista');
   });
 });

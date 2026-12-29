@@ -128,14 +128,14 @@ function createFacadeSet(
         ctx.drawImage(basePhoto, tx * 256, ty * 256, 256, 256);
       }
     }
-    // Natural, subtly weathered Mediterranean tones (avoid harsh oversaturation)
+    // Bright, luminous Mediterranean coastal tones (avoid dark muddy browns)
     const tintOverlay: Record<FacadeStyle, string | null> = {
-      obraVista: 'rgba(175, 118, 92, 0.22)',
-      casaDeCos: 'rgba(246, 241, 232, 0.52)',
-      eixampleStucco: 'rgba(232, 218, 198, 0.38)',
-      coastalWhite: 'rgba(248, 247, 243, 0.72)',
-      modernGray: 'rgba(176, 174, 168, 0.52)',
-      industrial: 'rgba(196, 198, 198, 0.56)',
+      obraVista: 'rgba(244, 206, 182, 0.44)',
+      casaDeCos: 'rgba(252, 249, 243, 0.74)',
+      eixampleStucco: 'rgba(248, 240, 226, 0.64)',
+      coastalWhite: 'rgba(254, 253, 250, 0.86)',
+      modernGray: 'rgba(220, 222, 222, 0.68)',
+      industrial: 'rgba(226, 228, 228, 0.72)',
     };
     const tint = tintOverlay[style];
     if (tint) {
@@ -421,15 +421,16 @@ function createFlatTerratSet(plasterImg: HTMLImageElement | null): SurfacePbrSet
   const S = 256;
   const [cCol, ctx] = makeCanvas(S);
   const [cRough, rctx] = makeCanvas(S);
+  // Neutral bright base so multiplying by each building's real ICGC orthophoto roof color stays accurate
   if (plasterImg) {
     ctx.drawImage(plasterImg, 0, 0, S, S);
-    ctx.fillStyle = 'rgba(164, 128, 106, 0.45)';
+    ctx.fillStyle = 'rgba(242, 240, 236, 0.72)';
     ctx.fillRect(0, 0, S, S);
   } else {
-    ctx.fillStyle = '#ad8c76';
+    ctx.fillStyle = '#e4e0da';
     ctx.fillRect(0, 0, S, S);
   }
-  ctx.strokeStyle = 'rgba(72, 54, 42, 0.18)';
+  ctx.strokeStyle = 'rgba(90, 84, 78, 0.14)';
   ctx.lineWidth = 1;
   for (let i = 0; i < S; i += 32) {
     ctx.beginPath();
