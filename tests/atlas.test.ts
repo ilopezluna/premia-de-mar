@@ -5,6 +5,7 @@ import { computeAtmosphere, TIME_PRESETS } from '../src/atmosphere';
 import { encodeViewHash, decodeViewHash } from '../src/urlState';
 import { createTerrainSampler } from '../src/terrain';
 import { classifyFromOrthoRgb } from '../src/orthoSampler';
+import { floorsForHeight, windowBaysForLength } from '../src/buildingsBuilder';
 import type { StreetEntry, WorldMeta } from '../src/types';
 
 describe('i18n', () => {
@@ -154,5 +155,20 @@ describe('ICGC orthophoto building color classifier', () => {
     const terra = classifyFromOrthoRgb(0.68, 0.44, 0.34, 'residential', 14, 0.6);
     expect(terra.isTerracottaRoof).toBe(true);
     expect(terra.style).toBe('obraVista');
+  });
+});
+
+describe('exact Catastro floor and window bay snapping', () => {
+  it('maps Catastro heights to exact integer floors without stretching', () => {
+    expect(floorsForHeight(3.4)).toBe(1);
+    expect(floorsForHeight(7.2)).toBe(2);
+    expect(floorsForHeight(13.4)).toBe(4);
+    expect(floorsForHeight(19.6)).toBe(6);
+  });
+
+  it('snaps facade lengths to integer window bays', () => {
+    expect(windowBaysForLength(3.5)).toBe(1);
+    expect(windowBaysForLength(10.2)).toBe(3);
+    expect(windowBaysForLength(20.4)).toBe(6);
   });
 });

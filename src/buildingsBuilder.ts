@@ -27,8 +27,15 @@ function hash2(x: number, z: number): number {
   return s - Math.floor(s);
 }
 
-function effectiveHeight(b: Building): number {
-  return b.h;
+// Snap exact Catastro building height to integer floor count (4 floors per UV tile -> 0.25 V per floor)
+export function floorsForHeight(height: number): number {
+  if (height <= 4.6) return 1;
+  return Math.max(1, Math.round((height - 0.8) / 3.1));
+}
+
+// Snap facade wall length to exact integer window bays (~3.4m per bay, 4 bays per UV tile)
+export function windowBaysForLength(len: number): number {
+  return Math.max(1, Math.round(len / 3.4));
 }
 
 function pushQuad(
@@ -62,6 +69,14 @@ function finalizeBucket(bucket: MeshBucket, mat: THREE.MeshStandardMaterial): TH
   return mesh;
 }
 
+interface BBox {
+  idx: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 export function buildArchitecture(
   buildings: Building[],
   terrain: TerrainSampler,
@@ -77,6 +92,64 @@ export function buildArchitecture(
     { lm: LANDMARKS.find((l) => l.id === 'estacio-rodalies')!, r: 19 },
   ];
 
+  // Build spatial grid of building bounding boxes to detect blind party walls (parets mitgeres)
+  const CELL = 16;
+  const grid = new Map<string, BBox[]>();
+  const boxes: (BBox | null)[] = buildings.map((b, idx) => {
+    if (b.p.length < 3) return null;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const [x, z] of b.p) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const box: BBox = { idx, minX, maxX, minZ, maxZ };
+    const gx0 = Math.floor(minX / CELL);
+    const gx1 = Math.floor(maxX / CELL);
+    const gz0 = Math.floor(minZ / CELL);
+    const gz1 = Math.floor(maxZ / CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = `${gx},${gz}`;
+        let arr = grid.get(key);
+        if (!arr) {
+          arr = [];
+          grid.set(key, arr);
+        }
+        arr.push(box);
+      }
+    }
+    return box;
+  });
+
+  function pointInRing(px: number, pz: number, ring: [number, number][]): boolean {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, zi] = ring[i];
+      const [xj, zj] = ring[j];
+      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi + 1e-9) + xi) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  function isPartyWall(ownerIdx: number, px: number, pz: number): boolean {
+    const arr = grid.get(`${Math.floor(px / CELL)},${Math.floor(pz / CELL)}`);
+    if (!arr) return false;
+    for (const box of arr) {
+      if (box.idx === ownerIdx) continue;
+      if (px >= box.minX && px <= box.maxX && pz >= box.minZ && pz <= box.maxZ) {
+        if (pointInRing(px, pz, buildings[box.idx].p)) return true;
+      }
+    }
+    return false;
+  }
+
   const wallBuckets: Record<FacadeStyle, MeshBucket> = {
     casaDeCos: makeBucket(),
     obraVista: makeBucket(),
@@ -85,6 +158,7 @@ export function buildArchitecture(
     modernGray: makeBucket(),
     industrial: makeBucket(),
   };
+  const partyWallBucket = makeBucket();
   const pitchedRoofBucket = makeBucket();
   const flatRoofBucket = makeBucket();
 
@@ -92,37 +166,30 @@ export function buildArchitecture(
   const tmpB = new THREE.Vector3();
   const tmpN = new THREE.Vector3();
 
-  for (const b of buildings) {
+  for (let bIdx = 0; bIdx < buildings.length; bIdx++) {
+    const b = buildings[bIdx];
+    const box = boxes[bIdx];
     const ring = b.p;
-    if (ring.length < 3) continue;
+    if (!box || ring.length < 3) continue;
 
     let cx = 0;
     let cz = 0;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
     for (const [x, z] of ring) {
       cx += x;
       cz += z;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
     }
     cx /= ring.length;
     cz /= ring.length;
 
-    // Skip generic OSM footprints where handcrafted photo-textured hero landmarks sit
     if (heroExclusion.some((h) => Math.hypot(cx - h.lm.x, cz - h.lm.z) < h.r)) continue;
 
-    const spanW = maxX - minX;
-    const spanD = maxZ - minZ;
+    const spanW = box.maxX - box.minX;
+    const spanD = box.maxZ - box.minZ;
     const spanMin = Math.min(spanW, spanD);
     const seed = hash2(cx, cz);
-    const height = effectiveHeight(b);
+    const height = b.h;
+    const floors = floorsForHeight(height);
 
-    // Sample the real ICGC orthophoto pixel at this building's centroid
     const [or, og, ob] = orthoSampler.sampleRgb(cx, cz);
     const profile = classifyFromOrthoRgb(or, og, ob, b.k, height, seed);
     const style = profile.style;
@@ -133,11 +200,9 @@ export function buildArchitecture(
     const bucket = wallBuckets[style];
 
     const [wr, wg, wb] = profile.wallColor;
-    // Gentle contact ambient occlusion at street base (keeps Mediterranean walls bright and luminous)
-    const cBot: [number, number, number] = [wr * 0.72, wg * 0.71, wb * 0.7];
+    const cBot: [number, number, number] = [wr * 0.74, wg * 0.73, wb * 0.72];
     const cTop: [number, number, number] = [wr, wg, wb];
 
-    // Ensure CCW winding (viewed from +Y above) so exterior walls & normals point outward
     let area2 = 0;
     for (let i = 0; i < ring.length; i++) {
       const [x1, z1] = ring[i];
@@ -146,14 +211,15 @@ export function buildArchitecture(
     }
     const pts = area2 > 0 ? [...ring].reverse() : ring;
 
-    // Pitched clay-tile roof only where OSM specifies or real orthophoto shows terracotta tiles on low houses
     const isPitched =
       b.r === 'gabled' ||
       b.r === 'hipped' ||
       (profile.isTerracottaRoof && height <= 10.5 && spanW < 24 && spanD < 24 && pts.length <= 10);
 
-    const parapetH = isPitched ? 0 : 0.9;
+    const parapetH = isPitched ? 0 : 0.85;
     const wallTopY = roofY + parapetH;
+    // Exact 1-row-per-floor V coordinate (4 floors = 1.0 V) anchored cleanly at ground level!
+    const vTop = floors * 0.25;
 
     for (let i = 0; i < pts.length; i++) {
       const [x1, z1] = pts[i];
@@ -165,22 +231,73 @@ export function buildArchitecture(
 
       const nx = -dz / len;
       const nz = dx / len;
-      const uSpan = Math.max(0.5, Math.round(len / 9.5));
-      const vTop = Math.max(1, Math.round((wallTopY - baseElev) / 11));
+      const mx = (x1 + x2) * 0.5;
+      const mz = (z1 + z2) * 0.5;
 
-      pushQuad(
-        bucket,
-        [x1, foundationY, z1],
-        [x2, foundationY, z2],
-        [x2, wallTopY, z2],
-        [x1, wallTopY, z1],
-        [nx, 0, nz],
-        uSpan,
-        0,
-        vTop,
-        cBot,
-        cTop,
-      );
+      // Blind party walls (true mitgeres touching neighbor's polygon), narrow returns (<2.6m), or 1-floor sheds
+      const blind = len < 2.6 || (floors === 1 && len < 5.0) || isPartyWall(bIdx, mx + nx * 1.1, mz + nz * 1.1);
+
+      if (blind) {
+        pushQuad(
+          partyWallBucket,
+          [x1, foundationY, z1],
+          [x2, foundationY, z2],
+          [x2, wallTopY, z2],
+          [x1, wallTopY, z1],
+          [nx, 0, nz],
+          len / 6,
+          0,
+          (wallTopY - foundationY) / 6,
+          cBot,
+          cTop,
+        );
+      } else {
+        // Underground skirt (blind masonry below baseElev so ground-floor windows NEVER sink underground!)
+        pushQuad(
+          partyWallBucket,
+          [x1, foundationY, z1],
+          [x2, foundationY, z2],
+          [x2, baseElev, z2],
+          [x1, baseElev, z1],
+          [nx, 0, nz],
+          len / 6,
+          0,
+          0.4,
+          cBot,
+          cBot,
+        );
+        // Above-ground windowed facade with exact floor & bay snapping
+        const uSpan = windowBaysForLength(len) * 0.25;
+        pushQuad(
+          bucket,
+          [x1, baseElev, z1],
+          [x2, baseElev, z2],
+          [x2, roofY, z2],
+          [x1, roofY, z1],
+          [nx, 0, nz],
+          uSpan,
+          0,
+          vTop,
+          cBot,
+          cTop,
+        );
+        // Clean blind parapet rim above roofY (never cuts a half-window at the top!)
+        if (parapetH > 0) {
+          pushQuad(
+            partyWallBucket,
+            [x1, roofY, z1],
+            [x2, roofY, z2],
+            [x2, wallTopY, z2],
+            [x1, wallTopY, z1],
+            [nx, 0, nz],
+            len / 6,
+            0,
+            0.15,
+            cTop,
+            cTop,
+          );
+        }
+      }
     }
 
     if (isPitched) {
@@ -206,14 +323,13 @@ export function buildArchitecture(
         pitchedRoofBucket.col.push(...rcEave, ...rcEave, ...rc);
       }
     } else {
-      // Flat Catalan terrat tinted directly with the building's real ICGC aerial roof color
       const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
       const faces = THREE.ShapeUtils.triangulateShape(contour, []);
       const rc: [number, number, number] = profile.roofColor;
 
-      for (const [a, bIdx, cIdx] of faces) {
+      for (const [a, bIdx2, cIdx] of faces) {
         const pa = pts[a];
-        const pb = pts[bIdx];
+        const pb = pts[bIdx2];
         const pc = pts[cIdx];
         flatRoofBucket.pos.push(pa[0], roofY, pa[1], pb[0], roofY, pb[1], pc[0], roofY, pc[1]);
         for (let k = 0; k < 3; k++) {
@@ -223,17 +339,16 @@ export function buildArchitecture(
         flatRoofBucket.uv.push(pa[0] / 8, pa[1] / 8, pb[0] / 8, pb[1] / 8, pc[0] / 8, pc[1] / 8);
       }
 
-      // Rooftop stairwell penthouse (casetó) on most flat Catalan apartment blocks
-      if (spanW > 10 && spanD > 10 && seed > 0.25) {
-        const pw = Math.min(5.2, spanW * 0.26);
-        const pd = Math.min(4.4, spanD * 0.26);
-        const ph = 2.3 + seed * 1.1;
+      if (spanW > 11 && spanD > 11 && height >= 10 && seed > 0.35) {
+        const pw = Math.min(4.8, spanW * 0.25);
+        const pd = Math.min(4.2, spanD * 0.25);
+        const ph = 2.2 + seed * 0.9;
         const x1 = cx - pw / 2;
         const x2 = cx + pw / 2;
         const z1 = cz - pd / 2;
         const z2 = cz + pd / 2;
         const cP: [number, number, number] = [0.88, 0.86, 0.82];
-        const cPTop: [number, number, number] = [0.96, 0.94, 0.9];
+        const cPTop: [number, number, number] = [0.95, 0.93, 0.9];
 
         pushQuad(flatRoofBucket, [x1, roofY, z2], [x2, roofY, z2], [x2, roofY + ph, z2], [x1, roofY + ph, z2], [0, 0, 1], 1, 0, 0.5, cP, cPTop);
         pushQuad(flatRoofBucket, [x2, roofY, z1], [x1, roofY, z1], [x1, roofY + ph, z1], [x2, roofY + ph, z1], [0, 0, -1], 1, 0, 0.5, cP, cPTop);
@@ -266,6 +381,17 @@ export function buildArchitecture(
       group.add(finalizeBucket(bucket, mat));
     },
   );
+
+  if (partyWallBucket.pos.length > 0) {
+    const partyMat = new THREE.MeshStandardMaterial({
+      map: pbr.partyWall.map,
+      normalMap: pbr.partyWall.normalMap,
+      roughness: 0.92,
+      metalness: 0.02,
+      vertexColors: true,
+    });
+    group.add(finalizeBucket(partyWallBucket, partyMat));
+  }
 
   const roofMaterials: THREE.MeshStandardMaterial[] = [];
   if (pitchedRoofBucket.pos.length > 0) {

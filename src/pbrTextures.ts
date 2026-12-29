@@ -25,6 +25,7 @@ export interface SurfacePbrSet {
 
 export interface PbrLibrary {
   facades: Record<FacadeStyle, FacadePbrSet>;
+  partyWall: SurfacePbrSet;
   terracottaRoof: SurfacePbrSet;
   flatRoof: SurfacePbrSet;
   asphaltMajor: SurfacePbrSet;
@@ -154,167 +155,124 @@ function createFacadeSet(
   ctx.fillStyle = topAO;
   ctx.fillRect(0, 0, S, 26);
 
-  const cols = style === 'coastalWhite' || style === 'modernGray' ? 3 : 4;
-  const rows = style === 'casaDeCos' ? 3 : 4;
+  const cols = 4;
+  const rows = 4; // Always 4 real floors per vertical UV tile (1 floor = 0.25 V) so Catastro floor counts snap cleanly!
   const cw = S / cols;
   const rh = S / rows;
 
   for (let r = 0; r < rows; r++) {
     const y0 = r * rh;
-    const isGround = r === rows - 1;
 
-    // Soft architectural slab lines (subtle, never harsh stripes)
+    // Subtle horizontal floor slab line (never harsh thick bands)
     if (style === 'coastalWhite' || style === 'modernGray' || style === 'obraVista') {
-      ctx.fillStyle = style === 'modernGray' ? 'rgba(142,140,136,0.62)' : 'rgba(224,218,208,0.68)';
-      ctx.fillRect(0, y0, S, 7);
-      ctx.fillStyle = 'rgba(28,24,20,0.14)';
-      ctx.fillRect(0, y0 + 7, S, 3);
-      bctx.fillStyle = '#c8c8c8';
-      bctx.fillRect(0, y0, S, 7);
+      ctx.fillStyle = style === 'modernGray' ? 'rgba(155,154,150,0.5)' : 'rgba(232,228,220,0.62)';
+      ctx.fillRect(0, y0, S, 5);
+      ctx.fillStyle = 'rgba(28,24,20,0.12)';
+      ctx.fillRect(0, y0 + 5, S, 2);
+      bctx.fillStyle = '#c4c4c4';
+      bctx.fillRect(0, y0, S, 5);
     } else {
-      ctx.fillStyle = 'rgba(65,55,44,0.12)';
-      ctx.fillRect(0, y0, S, 3);
-    }
-
-    if (isGround) {
-      ctx.fillStyle =
-        style === 'casaDeCos'
-          ? 'rgba(202,195,184,0.65)'
-          : style === 'obraVista'
-            ? 'rgba(145,138,130,0.72)'
-            : 'rgba(186,180,170,0.68)';
-      ctx.fillRect(0, y0 + 5, S, rh - 5);
+      ctx.fillStyle = 'rgba(65,55,44,0.1)';
+      ctx.fillRect(0, y0, S, 2);
     }
 
     for (let c = 0; c < cols; c++) {
       const x0 = c * cw;
       const seed = hash(c * 17.3 + r * 7.1, style.length * 5.7);
 
-      if (isGround && (style === 'obraVista' || style === 'eixampleStucco' || style === 'coastalWhite')) {
-        const sx = x0 + 10;
-        const sy = y0 + 24;
-        const sw = cw - 20;
-        const sh = rh - 26;
-
-        ctx.fillStyle = '#2a333a';
-        ctx.fillRect(sx, sy, sw, sh);
-        rctx.fillStyle = '#1e1e1e';
-        rctx.fillRect(sx, sy, sw, sh);
-        bctx.fillStyle = '#2c2c2c';
-        bctx.fillRect(sx, sy, sw, sh);
-
-        const awnColor = seed > 0.65 ? '#3b5e4d' : seed > 0.35 ? '#96513e' : '#3c5873';
-        drawStripedAwning(ctx, bctx, sx - 2, sy - 9, sw + 4, 11, awnColor, '#ece7de');
-
-        ectx.fillStyle = seed > 0.5 ? '#ffd485' : '#ffe3b2';
-        ectx.fillRect(sx + 4, sy + 6, sw - 8, sh - 10);
-        continue;
-      }
-
-      if (isGround && style === 'casaDeCos' && c === 1) {
-        const dx = x0 + cw * 0.24;
-        const dy = y0 + 28;
-        const dw = cw * 0.52;
-        const dh = rh - 28;
-        ctx.fillStyle = '#634836';
-        ctx.fillRect(dx, dy, dw, dh);
-        ctx.strokeStyle = '#422e20';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(dx + 4, dy + 4, dw - 8, dh - 8);
-        bctx.fillStyle = '#404040';
-        bctx.fillRect(dx, dy, dw, dh);
-        continue;
-      }
-
       if (style === 'industrial') {
-        const wx = x0 + 14;
-        const wy = y0 + 28;
-        const ww = cw - 28;
-        const wh = 34;
+        const wx = x0 + 16;
+        const wy = y0 + 34;
+        const ww = cw - 32;
+        const wh = 30;
         ctx.fillStyle = '#384650';
         ctx.fillRect(wx, wy, ww, wh);
         rctx.fillStyle = '#242424';
         rctx.fillRect(wx, wy, ww, wh);
-        if (seed > 0.62) {
+        if (seed > 0.65) {
           ectx.fillStyle = '#ffdca0';
           ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
         }
         continue;
       }
 
-      const padX = style === 'coastalWhite' || style === 'modernGray' ? 16 : 26;
+      // Authentic Catalan Maresme window/French-door proportions (clean, narrow, crisp frames)
+      const padX = style === 'coastalWhite' || style === 'modernGray' ? 22 : 32;
       const wx = x0 + padX;
-      const wy = y0 + 20;
+      const wy = y0 + 22;
       const ww = cw - padX * 2;
       const wh = rh - 40;
 
-      // Soft sky-reflecting recessed glass (lower contrast, more photographic!)
-      ctx.fillStyle = '#394650';
-      ctx.fillRect(wx, wy, ww, wh);
-      const grad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-      grad.addColorStop(0, '#788f9e');
-      grad.addColorStop(0.48, '#4a5c68');
-      grad.addColorStop(1, '#2f3b44');
-      ctx.fillStyle = grad;
-      ctx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
-      // Soft window lintel shadow
-      ctx.fillStyle = 'rgba(20, 18, 16, 0.25)';
-      ctx.fillRect(wx, wy, ww, 5);
+      // Crisp white/aluminum outer window frame
+      ctx.fillStyle = style === 'modernGray' ? '#62686e' : '#e9e6df';
+      ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
 
-      bctx.fillStyle = '#242424';
+      // Soft sky-reflecting recessed glass
+      const grad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+      grad.addColorStop(0, '#728998');
+      grad.addColorStop(0.5, '#485a66');
+      grad.addColorStop(1, '#2c3740');
+      ctx.fillStyle = grad;
+      ctx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+
+      // Subtle center vertical mullion
+      ctx.fillStyle = style === 'modernGray' ? '#585e64' : '#e2dfd7';
+      ctx.fillRect(wx + ww / 2 - 1.5, wy, 3, wh);
+
+      // Top lintel shadow
+      ctx.fillStyle = 'rgba(20, 18, 16, 0.24)';
+      ctx.fillRect(wx, wy, ww, 4);
+
+      bctx.fillStyle = '#262626';
       bctx.fillRect(wx, wy, ww, wh);
       rctx.fillStyle = '#181818';
       rctx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
 
-      // Subtle half-rolled roller shutters
+      // Authentic Catalan roller-shutter box & occasional half-lowered shutter (persiana enrotllable)
       if (style === 'obraVista' || style === 'eixampleStucco' || style === 'modernGray') {
-        const drop = seed > 0.52 ? wh * (0.24 + (seed - 0.52) * 0.65) : 9;
-        ctx.fillStyle = style === 'modernGray' ? '#7a7e82' : seed > 0.72 ? '#9c9589' : '#c6bfb4';
+        const drop = seed > 0.58 ? wh * (0.22 + (seed - 0.58) * 0.55) : 7;
+        ctx.fillStyle = style === 'modernGray' ? '#7a7e82' : seed > 0.72 ? '#a69e92' : '#d2ccc2';
         ctx.fillRect(wx + 2, wy + 2, ww - 4, drop);
         rctx.fillStyle = '#b4b4b4';
         rctx.fillRect(wx + 2, wy + 2, ww - 4, drop);
       }
 
-      // Muted olive/chestnut wooden Maresme shutters on casa de cos
+      // Traditional louvered wooden shutters (persianes mallorquines) on Maresme cases de cos
       if (style === 'casaDeCos') {
-        const shutterCol = seed > 0.42 ? '#425e4a' : '#735744';
-        const sw = 14;
+        const shutterCol = seed > 0.42 ? '#3f5c48' : '#735744';
+        const sw = 12;
         ctx.fillStyle = shutterCol;
         ctx.fillRect(wx - sw - 2, wy, sw, wh);
         ctx.fillRect(wx + ww + 2, wy, sw, wh);
         bctx.fillStyle = '#bababa';
-        bctx.fillRect(wx - sw - 2, wy, sw, wh);
+        ctx.fillRect(wx - sw - 2, wy, sw, wh);
         bctx.fillRect(wx + ww + 2, wy, sw, wh);
       }
 
-      // Subtle balcony parapet or wrought-iron railing
+      // Clean balcony parapet or thin wrought-iron railing
       if (style === 'coastalWhite') {
-        ctx.fillStyle = '#e8e7e2';
-        ctx.fillRect(wx - 7, wy + wh - 22, ww + 14, 24);
-        ctx.fillStyle = 'rgba(0,0,0,0.1)';
-        ctx.fillRect(wx - 7, wy + wh - 24, ww + 14, 2);
-        if (seed > 0.76) {
-          drawStripedAwning(ctx, bctx, wx - 3, wy - 3, ww + 6, 10, '#416b8c', '#efede8');
+        ctx.fillStyle = '#ecebe6';
+        ctx.fillRect(wx - 6, wy + wh - 20, ww + 12, 22);
+        ctx.fillStyle = 'rgba(0,0,0,0.09)';
+        ctx.fillRect(wx - 6, wy + wh - 22, ww + 12, 2);
+        if (seed > 0.84) {
+          drawStripedAwning(ctx, bctx, wx - 2, wy - 2, ww + 4, 9, '#466f8f', '#f0eee9');
         }
       } else {
-        const railY = wy + wh - 20;
-        ctx.fillStyle = style === 'modernGray' ? 'rgba(180,196,208,0.42)' : 'rgba(42,46,50,0.72)';
-        ctx.fillRect(wx - 5, railY, ww + 10, 2);
+        const railY = wy + wh - 18;
+        ctx.fillStyle = style === 'modernGray' ? 'rgba(180,196,208,0.4)' : 'rgba(42,46,50,0.68)';
+        ctx.fillRect(wx - 4, railY, ww + 8, 2);
         if (style !== 'modernGray') {
-          for (let bx = wx - 4; bx <= wx + ww + 4; bx += 7) {
-            ctx.fillRect(bx, railY, 1.5, 20);
+          for (let bx = wx - 3; bx <= wx + ww + 3; bx += 7) {
+            ctx.fillRect(bx, railY, 1.5, 18);
           }
         }
-        ctx.fillStyle = '#c8c0b4';
-        ctx.fillRect(wx - 7, wy + wh, ww + 14, 5);
-
-        if ((style === 'obraVista' || style === 'eixampleStucco') && seed > 0.8) {
-          drawStripedAwning(ctx, bctx, wx - 3, wy - 2, ww + 6, 10, '#3e624e', '#eee9e0');
-        }
+        ctx.fillStyle = '#cfc7bc';
+        ctx.fillRect(wx - 6, wy + wh, ww + 12, 4);
       }
 
-      if (seed > 0.56) {
-        ectx.fillStyle = seed > 0.8 ? '#ffbe66' : '#ffe1aa';
+      if (seed > 0.58) {
+        ectx.fillStyle = seed > 0.82 ? '#ffbe66' : '#ffe1aa';
         ectx.fillRect(wx + 4, wy + 12, ww - 8, wh - 20);
       }
     }
@@ -531,6 +489,18 @@ export async function loadPbrLibrary(): Promise<PbrLibrary> {
 
   const flatRoof = createFlatTerratSet(plasterImg);
 
+  const partyWall: SurfacePbrSet = {
+    map: plasterImg ? (() => {
+      const [c, ctx] = makeCanvas(256);
+      ctx.drawImage(plasterImg, 0, 0, 256, 256);
+      ctx.fillStyle = 'rgba(244, 238, 228, 0.65)';
+      ctx.fillRect(0, 0, 256, 256);
+      return toTex(c, true);
+    })() : flatRoof.map,
+    normalMap: plasterNor ?? undefined,
+    roughnessMap: fallbackRough,
+  };
+
   return {
     facades: {
       obraVista: createFacadeSet('obraVista', brickImg, brickNor),
@@ -540,6 +510,7 @@ export async function loadPbrLibrary(): Promise<PbrLibrary> {
       modernGray: createFacadeSet('modernGray', plasterImg, plasterNor),
       industrial: createFacadeSet('industrial', plasterImg, plasterNor),
     },
+    partyWall,
     terracottaRoof: {
       map: terraDiff ?? flatRoof.map,
       normalMap: terraNor ?? undefined,
