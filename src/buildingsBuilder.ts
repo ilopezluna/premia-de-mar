@@ -60,14 +60,8 @@ function chooseStyle(b: Building, cx: number, cz: number, spanMin: number, seed:
   return 'modernGray';
 }
 
-function effectiveHeight(b: Building, style: FacadeStyle, cx: number, cz: number, seed: number): number {
-  // Preserve explicit OSM heights; add authentic Catalan skyline variation to generic default 10.2m buildings
-  if (Math.abs(b.h - 10.2) > 0.15) return b.h;
-  if (style === 'casaDeCos') return 6.8 + seed * 2.4;
-  if (style === 'industrial') return 6.5 + seed * 2.5;
-  // Gran Via / central Eixample blocks are typically 4-6 stories (13-19m)
-  const nearCenter = Math.hypot(cx, cz + 60) < 420;
-  return nearCenter ? 12.2 + seed * 6.8 : 9.8 + seed * 5.2;
+function effectiveHeight(b: Building): number {
+  return b.h;
 }
 
 function pushQuad(
@@ -160,7 +154,7 @@ export function buildArchitecture(
     const spanMin = Math.min(spanW, spanD);
     const seed = hash2(cx, cz);
     const style = chooseStyle(b, cx, cz, spanMin, seed);
-    const height = effectiveHeight(b, style, cx, cz, hash2(cz, cx));
+    const height = effectiveHeight(b);
 
     const baseElev = terrain.heightAt(cx, cz);
     const foundationY = baseElev - 2.6;

@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "fetch-data": "node scripts/fetch-data.mjs",
     "fetch-textures": "node scripts/fetch-textures.mjs",
-    "fetch-skies": "node scripts/fetch-skies.mjs"
+    "fetch-skies": "node scripts/fetch-skies.mjs",
+    "import-catastro": "node scripts/import-catastro.mjs"
   },
   "dependencies": {
     "lucide": "^0.511.0",

@@ -6,7 +6,7 @@ An interactive, 100% static-frontend 3D city atlas of **Premià de Mar** (Maresm
 
 ## Features
 
-- **Real Open Geodata**: 3,447 buildings, 861 streets and paths, 10 coastal railway segments, 7 marina piers, and 257 named streets from **OpenStreetMap**, draped over a real **DEM elevation mesh** (0 m coast to 125 m hills) and a high-resolution **ICGC** orthophoto.
+- **Real Official Geodata**: 10,354 exact stepped building parts and real floor heights from the **Spanish Cadastre INSPIRE (DGC)**, 1,517 streets and 449 named roads from **OpenStreetMap**, 2,061 botanical trees, a real **DEM elevation mesh** (0 m coast to 343 m Serralada Litoral hills), and a high-resolution **ICGC** orthophoto.
 - **Mediterranean PBR Architecture**: Four procedural PBR facade styles (Maresme townhouses with louvered shutters, Catalan apartment blocks with ground-floor storefronts and balconies, whitewashed coastal blocks, and civic/historic masonry), pitched terracotta clay roofs, flat *terrats* with rooftop penthouses, and contact ambient occlusion.
 - **Handcrafted Landmarks**: Custom 3D models for **Església de Sant Cristòfol** (nave, rose window, glowing stained glass, and bell tower), the **Fàbrica del Gas** brick chimney, and **Marina Port Premià** with pontoons and bobbing sailboats.
 - **Living 3D Streets**: Asphalt roads with lane markings, raised sidewalks, cobblestone pedestrian paths, streetlamps that illuminate at dusk, parked cars, coastal palm trees, and an animated **Rodalies R1** commuter train.
@@ -44,7 +44,8 @@ npm run dev
 
 ## Open Data & Credits
 
-- **Map, Buildings & Roads**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (`ODbL 1.0`, via Overpass API)
+- **Buildings & Exact Floor Heights**: [Dirección General del Catastro — INSPIRE Buildings (BU)](https://www.catastro.hacienda.gob.es/webinspire/) (`08171 - Premià de Mar`)
+- **Streets, Roads & Surrounding Context**: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (`ODbL 1.0`, via Overpass API)
 - **Aerial Orthophoto**: [Institut Cartogràfic i Geològic de Catalunya (ICGC)](https://www.icgc.cat/) (`CC BY 4.0`)
 - **Elevation (DEM)**: [Mapzen / AWS Open Data Terrarium Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
 - **PBR Surface Textures**: [Poly Haven](https://polyhaven.com/) (`CC0` — brick, plaster, terracotta tiles, asphalt, cobblestone, sand)

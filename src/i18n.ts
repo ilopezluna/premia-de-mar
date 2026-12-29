@@ -39,7 +39,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'credits.controls': 'Controls',
     'credits.sources': 'Fonts de dades obertes',
     'credits.sourcesDesc':
-      "Cartografia i edificis d'OpenStreetMap (ODbL 1.0), ortofoto de l'ICGC (CC BY 4.0), textures PBR reals de Poly Haven (CC0), fotografies de patrimoni de Wikimedia Commons (CC BY-SA) i motor WebGL amb Three.js. Inspirat en buer.wittek.dev.",
+      "Edificis i alçades exactes del Cadastre INSPIRE (DGC), xarxa viària d'OpenStreetMap (ODbL 1.0), ortofoto de l'ICGC (CC BY 4.0), cels i PBR de Poly Haven (CC0), fotos de Wikimedia Commons (CC BY-SA) i Three.js. Inspirat en buer.wittek.dev.",
     'ctrl.drag': 'Arrossega · Orbita / mira al voltant',
     'ctrl.pan': 'Clic dret / Shift+arrossega · Desplaça',
     'ctrl.wheel': 'Roda · Apropa / allunya',
@@ -87,7 +87,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'credits.controls': 'Controles',
     'credits.sources': 'Fuentes de datos abiertas',
     'credits.sourcesDesc':
-      'Cartografía y edificios de OpenStreetMap (ODbL 1.0), ortofoto del ICGC (CC BY 4.0), texturas PBR reales de Poly Haven (CC0), fotografías de patrimonio de Wikimedia Commons (CC BY-SA) y motor WebGL con Three.js. Inspirado en buer.wittek.dev.',
+      'Edificios y alturas exactas del Catastro INSPIRE (DGC), red viaria de OpenStreetMap (ODbL 1.0), ortofoto del ICGC (CC BY 4.0), cielos y PBR de Poly Haven (CC0), fotos de Wikimedia Commons (CC BY-SA) y Three.js. Inspirado en buer.wittek.dev.',
     'ctrl.drag': 'Arrastrar · Orbitar / mirar alrededor',
     'ctrl.pan': 'Clic derecho / Shift+arrastrar · Desplazar',
     'ctrl.wheel': 'Rueda · Acercar / alejar',
@@ -135,7 +135,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'credits.controls': 'Controls',
     'credits.sources': 'Open data sources',
     'credits.sourcesDesc':
-      'Map and buildings from OpenStreetMap (ODbL 1.0), orthophoto from ICGC (CC BY 4.0), real PBR surface textures from Poly Haven (CC0), landmark photography from Wikimedia Commons (CC BY-SA), rendered in WebGL with Three.js. Inspired by buer.wittek.dev.',
+      'Exact building footprints & floor heights from Spanish Cadastre INSPIRE (DGC), roads from OpenStreetMap (ODbL 1.0), orthophoto from ICGC (CC BY 4.0), skies & PBR textures from Poly Haven (CC0), landmark photos from Wikimedia Commons (CC BY-SA), rendered with Three.js. Inspired by buer.wittek.dev.',
     'ctrl.drag': 'Drag · Orbit / look around',
     'ctrl.pan': 'Right-drag / Shift+drag · Pan',
     'ctrl.wheel': 'Scroll · Zoom in / out',
