@@ -1,156 +1,158 @@
 import type { Landmark, StreetEntry } from './types';
 
-// Must match scripts/fetch-data.mjs projection
-const CENTER_LAT = 41.4912;
-const CENTER_LON = 2.3578;
-const COS_LAT = Math.cos((CENTER_LAT * Math.PI) / 180);
-const M_PER_DEG = 111320;
-
-function proj(lat: number, lon: number): [number, number] {
-  return [
-    Math.round((lon - CENTER_LON) * COS_LAT * M_PER_DEG * 10) / 10,
-    Math.round(-(lat - CENTER_LAT) * M_PER_DEG * 10) / 10,
-  ];
-}
-
+// Exact local-meter coordinates verified directly against OSM building/street centroids in premia.json
+// (origin: lat 41.4912, lon 2.3578; +X East, +Z South)
 function makeLandmark(
   id: string,
   name: string,
-  lat: number,
-  lon: number,
+  x: number,
+  z: number,
   category: Landmark['category'],
   camOffset: [number, number, number],
   flyover = false,
 ): Landmark {
-  const [x, z] = proj(lat, lon);
   return { id, name, category, x, z, camOffset, flyover };
 }
 
 export const LANDMARKS: Landmark[] = [
+  // Església de Sant Cristòfol (41.489639, 2.356583) right beside Plaça de l'Ajuntament
   makeLandmark(
     'sant-cristofol',
     'Església de Sant Cristòfol',
-    41.4911,
-    2.3578,
+    -101.4,
+    173.8,
     { ca: 'Patrimoni', es: 'Patrimonio', en: 'Heritage' },
     [-78, 46, 118],
     true,
   ),
+  // Marina Port Premià (Capitania & harbor basin)
   makeLandmark(
     'marina-port',
     'Marina Port Premià',
-    41.4878,
-    2.3652,
+    696.6,
+    290.0,
     { ca: 'Port i mar', es: 'Puerto y mar', en: 'Harbor & sea' },
     [-165, 68, 190],
     true,
   ),
+  // Museu de l'Estampació / Antiga Fàbrica del Gas (c. Joan XXIII, 2-8)
   makeLandmark(
     'museu-estampacio',
     "Museu de l'Estampació (Fàbrica del Gas)",
-    41.4889,
-    2.3556,
+    -416.3,
+    285.0,
     { ca: 'Cultura', es: 'Cultura', en: 'Culture' },
-    [-120, 85, 145],
+    [-120, 75, 145],
     true,
   ),
+  // Plaça de l'Ajuntament
   makeLandmark(
     'ajuntament',
     "Plaça de l'Ajuntament",
-    41.4906,
-    2.3585,
+    -80.1,
+    173.1,
     { ca: 'Centre històric', es: 'Centro histórico', en: 'Historic center' },
-    [95, 78, 125],
+    [90, 58, 115],
     true,
   ),
-  makeLandmark(
-    'platja-llevant',
-    'Platja de Llevant',
-    41.4902,
-    2.3692,
-    { ca: 'Platja', es: 'Playa', en: 'Beach' },
-    [-160, 80, 190],
-    true,
-  ),
-  makeLandmark(
-    'platja-bellamar',
-    'Platja de Bellamar',
-    41.4867,
-    2.3540,
-    { ca: 'Platja', es: 'Playa', en: 'Beach' },
-    [130, 75, 175],
-    false,
-  ),
-  makeLandmark(
-    'estacio-rodalies',
-    'Estació de Premià de Mar (R1)',
-    41.4893,
-    2.3602,
-    { ca: 'Transport', es: 'Transporte', en: 'Transit' },
-    [-110, 80, 140],
-    false,
-  ),
-  makeLandmark(
-    'gran-via',
-    'Gran Via de Lluís Companys',
-    41.4922,
-    2.3584,
-    { ca: 'Eix comercial', es: 'Eje comercial', en: 'Main avenue' },
-    [-150, 95, 130],
-    true,
-  ),
-  makeLandmark(
-    'masia-ribas',
-    'Masia Ribas',
-    41.4944,
-    2.3563,
-    { ca: 'Patrimoni', es: 'Patrimonio', en: 'Heritage' },
-    [-115, 85, 130],
-    true,
-  ),
+  // Can Manent (Camí Ral, 54; 41.488724, 2.357206)
   makeLandmark(
     'can-manent',
     'Can Manent',
-    41.4918,
-    2.3596,
+    -60.6,
+    262.5,
     { ca: 'Patrimoni', es: 'Patrimonio', en: 'Heritage' },
-    [100, 75, 120],
+    [95, 55, 115],
     false,
   ),
+  // Platja de Llevant (east of Marina)
+  makeLandmark(
+    'platja-llevant',
+    'Platja de Llevant',
+    950.0,
+    115.0,
+    { ca: 'Platja', es: 'Playa', en: 'Beach' },
+    [-150, 68, 185],
+    true,
+  ),
+  // Platja de Bellamar (west of harbor)
+  makeLandmark(
+    'platja-bellamar',
+    'Platja de Bellamar',
+    -320.0,
+    510.0,
+    { ca: 'Platja', es: 'Playa', en: 'Beach' },
+    [130, 65, 165],
+    false,
+  ),
+  // Estació de Premià de Mar (Rodalies R1)
+  makeLandmark(
+    'estacio-rodalies',
+    'Estació de Premià de Mar (R1)',
+    -240.6,
+    391.0,
+    { ca: 'Transport', es: 'Transporte', en: 'Transit' },
+    [-105, 65, 135],
+    false,
+  ),
+  // Gran Via de Lluís Companys
+  makeLandmark(
+    'gran-via',
+    'Gran Via de Lluís Companys',
+    -220.9,
+    -11.3,
+    { ca: 'Eix comercial', es: 'Eje comercial', en: 'Main avenue' },
+    [-145, 75, 125],
+    true,
+  ),
+  // Masia Ribas (Can Ribes)
+  makeLandmark(
+    'masia-ribas',
+    'Masia Ribas (Can Ribes)',
+    326.6,
+    -104.3,
+    { ca: 'Patrimoni', es: 'Patrimonio', en: 'Heritage' },
+    [-110, 68, 125],
+    true,
+  ),
+  // Plaça dels Països Catalans
   makeLandmark(
     'paisos-catalans',
     'Plaça dels Països Catalans',
-    41.4913,
-    2.3547,
+    28.8,
+    -126.8,
     { ca: 'Plaça', es: 'Plaza', en: 'Square' },
-    [-100, 80, 130],
+    [-95, 65, 125],
     false,
   ),
+  // Mercat de Sant Joan (Mercat Municipal)
   makeLandmark(
     'mercat-municipal',
-    'Mercat Municipal',
-    41.4927,
-    2.3568,
+    'Mercat de Sant Joan',
+    -201.7,
+    -66.9,
     { ca: 'Comerç', es: 'Comercio', en: 'Market' },
-    [105, 78, 120],
+    [100, 65, 115],
     false,
   ),
+  // Biblioteca Municipal Martí Rosselló i Lloveras (BMR)
   makeLandmark(
     'biblioteca',
     'Biblioteca Martí Rosselló',
-    41.4909,
-    2.3542,
+    209.6,
+    -617.4,
     { ca: 'Cultura', es: 'Cultura', en: 'Culture' },
-    [-95, 75, 125],
+    [-95, 68, 125],
     false,
   ),
+  // Pavelló Municipal
   makeLandmark(
-    'parc-aigua',
-    'Zona Esportiva i Camp Municipal',
-    41.4949,
-    2.3532,
+    'pavello-municipal',
+    'Pavelló Municipal',
+    -446.5,
+    -568.6,
     { ca: 'Esports', es: 'Deportes', en: 'Sports' },
-    [-150, 105, 150],
+    [-140, 80, 145],
     false,
   ),
 ];

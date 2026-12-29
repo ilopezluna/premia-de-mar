@@ -245,10 +245,12 @@ function buildPavedPlazas(terrain: TerrainSampler, pbr: PbrLibrary): THREE.Group
     polygonOffset: true,
     polygonOffsetFactor: -1,
   });
-  // Crisp stone plazas around Sant Cristòfol / Plaça de l'Ajuntament and Plaça dels Països Catalans
+  // Crisp stone plazas around Plaça de l'Ajuntament / Sant Cristòfol and Plaça dels Països Catalans
+  const ajuntament = LANDMARKS.find((l) => l.id === 'ajuntament')!;
+  const paisos = LANDMARKS.find((l) => l.id === 'paisos-catalans')!;
   const plazas = [
-    { x: LANDMARKS[0].x + 12, z: LANDMARKS[0].z + 24, w: 72, d: 52, rot: -0.34 },
-    { x: LANDMARKS[10].x, z: LANDMARKS[10].z, w: 68, d: 56, rot: -0.34 },
+    { x: ajuntament.x, z: ajuntament.z + 8, w: 58, d: 42, rot: -0.34 },
+    { x: paisos.x, z: paisos.z, w: 64, d: 52, rot: -0.34 },
   ];
   for (const p of plazas) {
     const geo = new THREE.PlaneGeometry(p.w, p.d);
