@@ -258,7 +258,7 @@ out skel qt;
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           Accept: 'application/json',
-          'User-Agent': 'PremiaDeMar3DAtlas/0.2 (+https://github.com/premia-de-mar-3d)',
+          'User-Agent': 'PremiaDeMar3DAtlas/0.2 (+https://github.com/ilopezluna/premia-de-mar)',
         },
         body: 'data=' + encodeURIComponent(query),
       });
