@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ca">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#263033" />
+    <title>Premià de Mar · Atles 3D</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene-canvas"></canvas>
+
+      <div id="loading-screen" role="status" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-title" data-i18n="loading.title">Carregant Premià de Mar</div>
+          <div class="loading-bar"><div id="loading-fill"></div></div>
+          <div id="loading-detail" class="loading-detail" data-i18n="loading.world">Preparant el món 3D…</div>
+        </div>
+      </div>
+
+      <!-- Top-left: Search pill -->
+      <header class="hud-top-left">
+        <div class="search-pill" id="search-box">
+          <span class="brand-icon" id="brand-icon" aria-hidden="true"></span>
+          <input
+            id="search-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Cerca carrers i llocs"
+            placeholder="Premià de Mar"
+          />
+          <button id="search-clear" class="icon-btn hidden" type="button" aria-label="Neteja"></button>
+          <span class="search-icon" id="search-icon" aria-hidden="true"></span>
+        </div>
+        <ul id="search-results" class="dropdown-panel hidden" role="listbox"></ul>
+      </header>
+
+      <!-- Top-right: Utility bar -->
+      <div class="hud-top-right">
+        <button id="btn-time" class="hud-pill" type="button" aria-expanded="false">
+          <span class="btn-icon" data-icon="sun"></span>
+          <span id="time-label" class="pill-label">Hora daurada</span>
+          <span class="btn-icon chevron" data-icon="chevron-down"></span>
+        </button>
+        <button id="btn-map" class="hud-pill icon-only" type="button" title="Mapa (M)">
+          <span class="btn-icon" data-icon="map"></span>
+        </button>
+        <button id="btn-layers" class="hud-pill icon-only" type="button" title="Capes i vista">
+          <span class="btn-icon" data-icon="layers"></span>
+        </button>
+        <button id="btn-photo" class="hud-pill icon-only" type="button" title="Desa una foto (P)">
+          <span class="btn-icon" data-icon="camera"></span>
+        </button>
+        <button id="btn-lang" class="hud-pill lang-pill" type="button" title="Idioma">CA</button>
+        <button id="btn-fullscreen" class="hud-pill icon-only" type="button" title="Pantalla completa (F)">
+          <span class="btn-icon" data-icon="maximize"></span>
+        </button>
+      </div>
+
+      <!-- Time of day & weather popover -->
+      <aside id="time-panel" class="popover-panel hidden" aria-label="Hora del dia i temps">
+        <div class="popover-header">
+          <span data-i18n="time.heading">Hora del dia i temps</span>
+          <button id="btn-daylight-play" class="mini-pill" type="button">
+            <span class="btn-icon" data-icon="play"></span>
+            <span id="daylight-play-label" data-i18n="time.play">Reprodueix</span>
+          </button>
+        </div>
+        <div class="preset-grid" id="time-presets"></div>
+        <div class="slider-row">
+          <input id="time-slider" type="range" min="6" max="22.5" step="0.05" value="19.5" />
+          <span id="time-readout" class="mono">19:30</span>
+        </div>
+        <label class="toggle-row">
+          <span data-i18n="time.afterRain">Després de la pluja</span>
+          <input id="toggle-rain" type="checkbox" />
+          <span class="switch"></span>
+        </label>
+      </aside>
+
+      <!-- Layers & view settings popover -->
+      <aside id="layers-panel" class="popover-panel hidden" aria-label="Capes i vista">
+        <div class="popover-header">
+          <span data-i18n="layers.heading">Capes i vista</span>
+        </div>
+        <label class="toggle-row">
+          <span data-i18n="layers.labels">Etiquetes de llocs</span>
+          <input id="toggle-labels" type="checkbox" checked />
+          <span class="switch"></span>
+        </label>
+        <label class="toggle-row">
+          <span data-i18n="layers.minimap">Minimapa</span>
+          <input id="toggle-minimap" type="checkbox" checked />
+          <span class="switch"></span>
+        </label>
+        <label class="toggle-row">
+          <span data-i18n="layers.trees">Arbres i detalls</span>
+          <input id="toggle-trees" type="checkbox" checked />
+          <span class="switch"></span>
+        </label>
+        <div class="popover-divider"></div>
+        <button id="btn-copy-link" class="action-row" type="button">
+          <span class="btn-icon" data-icon="link"></span>
+          <span id="copy-link-label" data-i18n="layers.copyLink">Copia l'enllaç de la vista</span>
+        </button>
+      </aside>
+
+      <!-- 3D floating place labels container -->
+      <div id="labels-layer" aria-hidden="true"></div>
+
+      <!-- Bottom-left: Circular minimap -->
+      <div class="hud-bottom-left" id="minimap-wrap">
+        <button id="minimap-btn" class="minimap-circle" type="button" title="Mapa (M)">
+          <canvas id="minimap-canvas" width="160" height="160"></canvas>
+          <span class="minimap-north">N</span>
+        </button>
+        <div class="location-readout">
+          <span class="btn-icon" data-icon="map-pin"></span>
+          <span id="location-name">Església de Sant Cristòfol</span>
+        </div>
+      </div>
+
+      <!-- Bottom-center: Flyover bar + Mode switcher -->
+      <div class="hud-bottom-center">
+        <div id="flyover-bar" class="context-pill hidden">
+          <span id="flyover-stop-name">Església de Sant Cristòfol</span>
+          <button id="btn-flyover-pause" class="mini-pill" type="button" data-i18n="flyover.pause">Pausa</button>
+          <button id="btn-flyover-next" class="mini-pill" type="button" data-i18n="flyover.next">Següent</button>
+        </div>
+        <nav class="mode-bar" aria-label="Modes de navegació">
+          <button class="mode-btn active" data-mode="explore" type="button">
+            <span class="btn-icon" data-icon="compass"></span>
+            <span data-i18n="mode.explore">Explora</span>
+          </button>
+          <button class="mode-btn" data-mode="walk" type="button">
+            <span class="btn-icon" data-icon="footprints"></span>
+            <span data-i18n="mode.walk">Camina</span>
+          </button>
+          <button class="mode-btn" data-mode="flyover" type="button">
+            <span class="btn-icon" data-icon="video"></span>
+            <span data-i18n="mode.flyover">Vol guiat</span>
+          </button>
+          <button class="mode-btn" data-mode="places" type="button">
+            <span class="btn-icon" data-icon="map-pin"></span>
+            <span data-i18n="mode.places">Llocs</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Bottom-right: Compass, zoom, home, credits -->
+      <div class="hud-bottom-right">
+        <div class="control-stack">
+          <button id="btn-north" class="hud-pill icon-only" type="button" title="Orienta al nord">
+            <span id="compass-needle" class="btn-icon" data-icon="navigation-2"></span>
+          </button>
+          <div class="zoom-group">
+            <button id="btn-zoom-in" class="zoom-btn" type="button" title="Apropa">+</button>
+            <button id="btn-zoom-out" class="zoom-btn" type="button" title="Allunya">−</button>
+          </div>
+          <button id="btn-home" class="hud-pill icon-only" type="button" title="Torna a Sant Cristòfol (H)">
+            <span class="btn-icon" data-icon="home"></span>
+          </button>
+        </div>
+        <div class="attribution-row">
+          <span class="attribution-text">ICGC · OpenStreetMap ·</span>
+          <button id="btn-credits" class="link-btn" type="button" data-i18n="hud.sources">Fonts i ajuda</button>
+          <button id="btn-help" class="hud-pill icon-only tiny" type="button" title="Ajuda (?)">
+            <span class="btn-icon" data-icon="info"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Places Modal -->
+      <div id="places-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 data-i18n="places.title">Llocs de Premià de Mar</h2>
+            <button class="icon-btn modal-close" data-close="places-modal" type="button" aria-label="Tanca">×</button>
+          </div>
+          <input id="places-filter" class="modal-search" type="text" placeholder="Filtra llocs…" />
+          <div id="places-list" class="places-grid"></div>
+        </div>
+      </div>
+
+      <!-- 2D Town Map Modal -->
+      <div id="map-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card map-modal-card">
+          <div class="modal-header">
+            <h2 data-i18n="map.title">Mapa de Premià de Mar</h2>
+            <button class="icon-btn modal-close" data-close="map-modal" type="button" aria-label="Tanca">×</button>
+          </div>
+          <div class="town-map-wrap">
+            <canvas id="town-map-canvas" width="760" height="540"></canvas>
+            <div class="map-hint" data-i18n="map.hint">Fes clic en qualsevol punt per volar-hi</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Help & Sources Modal -->
+      <div id="credits-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 data-i18n="credits.title">Explorant Premià de Mar 3D</h2>
+            <button class="icon-btn modal-close" data-close="credits-modal" type="button" aria-label="Tanca">×</button>
+          </div>
+          <div class="credits-body">
+            <h3 data-i18n="credits.controls">Controls</h3>
+            <ul class="controls-list" id="controls-list"></ul>
+            <h3 data-i18n="credits.sources">Fonts de dades obertes</h3>
+            <p data-i18n="credits.sourcesDesc">
+              Cartografia i edificis d'OpenStreetMap (ODbL 1.0), ortofoto territorial de l'Institut Cartogràfic i Geològic de Catalunya (ICGC, CC BY 4.0) i motor 3D WebGL amb Three.js. Inspirat en buer.wittek.dev.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast hidden" role="status"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

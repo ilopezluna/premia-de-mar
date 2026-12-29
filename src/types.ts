@@ -1,0 +1,68 @@
+export type Lang = 'ca' | 'es' | 'en';
+export type NavMode = 'explore' | 'walk' | 'flyover';
+export type BuildingKind = 'church' | 'industrial' | 'commercial' | 'civic' | 'house' | 'residential';
+
+export interface Building {
+  p: [number, number][];
+  h: number;
+  k: BuildingKind;
+  n?: string;
+  r?: 'gabled' | 'hipped';
+}
+
+export interface Road {
+  p: [number, number][];
+  w: number;
+  t: 'major' | 'street' | 'ped';
+}
+
+export interface StreetEntry {
+  name: string;
+  x: number;
+  z: number;
+}
+
+export interface WorldMeta {
+  centerLat: number;
+  centerLon: number;
+  south: number;
+  north: number;
+  west: number;
+  east: number;
+  widthM: number;
+  heightM: number;
+  generatedAt: string;
+}
+
+export interface WorldData {
+  meta: WorldMeta;
+  buildings: Building[];
+  roads: Road[];
+  rails: [number, number][][];
+  greens: [number, number][][];
+  beaches: [number, number][][];
+  trees: [number, number][];
+  streets: StreetEntry[];
+}
+
+export interface Landmark {
+  id: string;
+  name: string;
+  category: Record<Lang, string>;
+  x: number;
+  z: number;
+  camOffset: [number, number, number];
+  flyover?: boolean;
+}
+
+export interface ViewState {
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  ty: number;
+  tz: number;
+  mode: NavMode;
+  hour: number;
+  afterRain: boolean;
+}

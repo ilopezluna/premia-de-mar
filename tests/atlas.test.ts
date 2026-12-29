@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { t, nextLang } from '../src/i18n';
+import { LANDMARKS, searchLocations, findNearestLocation } from '../src/places';
+import { computeAtmosphere, TIME_PRESETS } from '../src/atmosphere';
+import { encodeViewHash, decodeViewHash } from '../src/urlState';
+import type { StreetEntry } from '../src/types';
+
+describe('i18n', () => {
+  it('translates UI labels in Catalan, Spanish, and English', () => {
+    expect(t('ca', 'mode.explore')).toBe('Explora');
+    expect(t('es', 'mode.explore')).toBe('Explorar');
+    expect(t('en', 'mode.explore')).toBe('Explore');
+  });
+
+  it('cycles languages CA -> ES -> EN -> CA', () => {
+    expect(nextLang('ca')).toBe('es');
+    expect(nextLang('es')).toBe('en');
+    expect(nextLang('en')).toBe('ca');
+  });
+});
+
+describe('places & search', () => {
+  const sampleStreets: StreetEntry[] = [
+    { name: 'Gran Via de Lluís Companys', x: 55, z: -70 },
+    { name: 'Carrer de Sant Antoni', x: -20, z: 30 },
+  ];
+
+  it('matches landmarks and streets ignoring accents and case', () => {
+    const church = searchLocations('cristofol', sampleStreets);
+    expect(church.length).toBeGreaterThan(0);
+    expect(church[0].id).toBe('sant-cristofol');
+
+    const street = searchLocations('lluis companys', sampleStreets);
+    expect(street.some((r) => r.name === 'Gran Via de Lluís Companys')).toBe(true);
+  });
+
+  it('finds the nearest landmark or street for a world position', () => {
+    const santCristofol = LANDMARKS.find((l) => l.id === 'sant-cristofol')!;
+    const near = findNearestLocation(santCristofol.x + 5, santCristofol.z - 5, sampleStreets);
+    expect(near).toBe(santCristofol.name);
+  });
+});
+
+describe('atmosphere & daylight', () => {
+  it('provides 6 time presets from morning to blue hour', () => {
+    expect(TIME_PRESETS).toHaveLength(6);
+    expect(TIME_PRESETS[0].id).toBe('morning');
+    expect(TIME_PRESETS[5].id).toBe('blue-hour');
+  });
+
+  it('computes bright sun at midday and warm night lights at blue hour', () => {
+    const midday = computeAtmosphere(12.75, false);
+    const blueHour = computeAtmosphere(22.0, false);
+
+    expect(midday.sunIntensity).toBeGreaterThan(blueHour.sunIntensity);
+    expect(midday.windowGlow).toBe(0);
+    expect(blueHour.windowGlow).toBeGreaterThan(0.7);
+  });
+
+  it('increases ground wetness and lowers roughness when afterRain is enabled', () => {
+    const dry = computeAtmosphere(19.5, false);
+    const wet = computeAtmosphere(19.5, true);
+
+    expect(wet.groundRoughness).toBeLessThan(dry.groundRoughness);
+    expect(wet.fogDensity).toBeGreaterThan(dry.fogDensity);
+  });
+});
+
+describe('urlState', () => {
+  it('round-trips camera, mode, hour, and rain through a compact hash', () => {
+    const hash = encodeViewHash({
+      x: 120.4,
+      y: 85.2,
+      z: 210.8,
+      tx: 10.1,
+      ty: 0,
+      tz: -15.5,
+      mode: 'walk',
+      hour: 21.25,
+      afterRain: true,
+    });
+
+    const parsed = decodeViewHash(hash);
+    expect(parsed).toEqual({
+      x: 120.4,
+      y: 85.2,
+      z: 210.8,
+      tx: 10.1,
+      ty: 0,
+      tz: -15.5,
+      mode: 'walk',
+      hour: 21.25,
+      afterRain: true,
+    });
+  });
+
+  it('returns null for invalid hashes', () => {
+    expect(decodeViewHash('')).toBeNull();
+    expect(decodeViewHash('#invalid/abc')).toBeNull();
+  });
+});

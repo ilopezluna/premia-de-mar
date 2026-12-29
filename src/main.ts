@@ -1,0 +1,564 @@
+import './style.css';
+import * as THREE from 'three';
+import {
+  Camera,
+  ChevronDown,
+  Compass,
+  Footprints,
+  Home,
+  Info,
+  Landmark as LandmarkIcon,
+  Layers,
+  Link2,
+  Map as MapIcon,
+  MapPin,
+  Maximize2,
+  Navigation2,
+  Play,
+  Search,
+  Sun,
+  Video,
+  X,
+  createElement,
+} from 'lucide';
+import { closestPreset, computeAtmosphere, formatHour, TIME_PRESETS } from './atmosphere';
+import { CameraController } from './cameraController';
+import { nextLang, t } from './i18n';
+import { MinimapRenderer } from './minimap';
+import { findNearestLocation, LANDMARKS, searchLocations } from './places';
+import type { Lang, NavMode, WorldData } from './types';
+import { decodeViewHash, encodeViewHash } from './urlState';
+import { buildWorld } from './worldBuilder';
+
+const ICONS: Record<string, Parameters<typeof createElement>[0]> = {
+  sun: Sun,
+  'chevron-down': ChevronDown,
+  map: MapIcon,
+  layers: Layers,
+  camera: Camera,
+  maximize: Maximize2,
+  play: Play,
+  link: Link2,
+  'map-pin': MapPin,
+  compass: Compass,
+  footprints: Footprints,
+  video: Video,
+  'navigation-2': Navigation2,
+  home: Home,
+  info: Info,
+};
+
+function mountIcons() {
+  document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
+    const def = ICONS[el.dataset.icon ?? ''];
+    if (def) el.replaceChildren(createElement(def));
+  });
+  document.getElementById('brand-icon')?.replaceChildren(createElement(LandmarkIcon));
+  document.getElementById('search-icon')?.replaceChildren(createElement(Search));
+  document.getElementById('search-clear')?.replaceChildren(createElement(X));
+}
+
+function setLoading(pct: number, msg: string) {
+  const fill = document.getElementById('loading-fill');
+  const detail = document.getElementById('loading-detail');
+  if (fill) fill.style.width = `${pct}%`;
+  if (detail) detail.textContent = msg;
+}
+
+function showToast(msg: string) {
+  const el = document.getElementById('toast')!;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  window.setTimeout(() => el.classList.add('hidden'), 2000);
+}
+
+async function init() {
+  mountIcons();
+
+  let lang: Lang = 'ca';
+  let hour = 19.5;
+  let afterRain = false;
+  let playingDaylight = false;
+  let showLabels = true;
+
+  // Renderer & Scene
+  const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.8, 12000);
+
+  setLoading(30, t(lang, 'loading.ortho'));
+  const worldRes = await fetch('./world/premia.json');
+  const worldData = (await worldRes.json()) as WorldData;
+
+  const orthoUrl = './world/ortho.jpg';
+  const orthoTex = await new THREE.TextureLoader().loadAsync(orthoUrl);
+
+  setLoading(75, t(lang, 'loading.buildings'));
+  const built = buildWorld(worldData, orthoTex, scene);
+
+  const flyoverBar = document.getElementById('flyover-bar')!;
+  const flyoverStopName = document.getElementById('flyover-stop-name')!;
+
+  const controller = new CameraController(camera, canvas, (stop) => {
+    flyoverStopName.textContent = stop.name;
+  });
+
+  // Restore view from URL hash or start at Església de Sant Cristòfol
+  const restored = decodeViewHash(window.location.hash);
+  if (restored) {
+    camera.position.set(restored.x, restored.y, restored.z);
+    controller.controls.target.set(restored.tx, restored.ty, restored.tz);
+    hour = restored.hour;
+    afterRain = restored.afterRain;
+    controller.setMode(restored.mode);
+  } else {
+    const start = LANDMARKS[0];
+    camera.position.set(start.x + start.camOffset[0], start.camOffset[1], start.z + start.camOffset[2]);
+    controller.controls.target.set(start.x, 4, start.z);
+    controller.controls.update();
+  }
+
+  // Minimap & 2D Town Map
+  const minimap = new MinimapRenderer(
+    document.getElementById('minimap-canvas') as HTMLCanvasElement,
+    document.getElementById('town-map-canvas') as HTMLCanvasElement,
+    worldData.meta,
+    orthoUrl,
+    (x, z) => {
+      document.getElementById('map-modal')!.classList.add('hidden');
+      controller.flyToPoint(x, z, 160);
+    },
+  );
+
+  // Floating 3D landmark labels
+  const labelsLayer = document.getElementById('labels-layer')!;
+  const labelEls = LANDMARKS.map((lm) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'place-label';
+    el.innerHTML = `<span class="place-label-pill">${lm.name.split(' (')[0]}</span><span class="place-label-dot"></span>`;
+    el.addEventListener('click', () => controller.flyToLandmark(lm));
+    labelsLayer.appendChild(el);
+    return { lm, el };
+  });
+
+  // Atmosphere sync
+  const timeLabel = document.getElementById('time-label')!;
+  const timeSlider = document.getElementById('time-slider') as HTMLInputElement;
+  const timeReadout = document.getElementById('time-readout')!;
+  const toggleRain = document.getElementById('toggle-rain') as HTMLInputElement;
+  const presetsContainer = document.getElementById('time-presets')!;
+
+  function renderPresets() {
+    const active = closestPreset(hour).id;
+    presetsContainer.innerHTML = '';
+    for (const p of TIME_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `preset-btn${p.id === active ? ' active' : ''}`;
+      btn.innerHTML = `<span>${t(lang, `preset.${p.id}`)}</span><span class="preset-time">${p.labelTime}</span>`;
+      btn.addEventListener('click', () => {
+        playingDaylight = false;
+        syncDaylightPlayLabel();
+        hour = p.hour;
+        syncAtmosphere();
+      });
+      presetsContainer.appendChild(btn);
+    }
+  }
+
+  function syncAtmosphere() {
+    built.applyAtmosphere(computeAtmosphere(hour, afterRain));
+    timeSlider.value = String(hour);
+    timeReadout.textContent = formatHour(hour);
+    toggleRain.checked = afterRain;
+    timeLabel.textContent = t(lang, `preset.${closestPreset(hour).id}`);
+    renderPresets();
+  }
+
+  function syncDaylightPlayLabel() {
+    const btn = document.getElementById('btn-daylight-play')!;
+    const lbl = document.getElementById('daylight-play-label')!;
+    btn.classList.toggle('active', playingDaylight);
+    lbl.textContent = t(lang, playingDaylight ? 'time.stop' : 'time.play');
+  }
+
+  // Language sync
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.getElementById('btn-lang')!.textContent = lang.toUpperCase();
+    document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+      const key = el.dataset.i18n!;
+      el.textContent = t(lang, key);
+    });
+    (document.getElementById('places-filter') as HTMLInputElement).placeholder = t(lang, 'places.filter');
+    syncAtmosphere();
+    syncDaylightPlayLabel();
+    renderPlacesList();
+    renderControlsList();
+  }
+
+  function renderControlsList() {
+    const list = document.getElementById('controls-list')!;
+    const keys = ['ctrl.drag', 'ctrl.pan', 'ctrl.wheel', 'ctrl.wasd', 'ctrl.dblclick', 'ctrl.keys'];
+    list.innerHTML = keys.map((k) => `<li>${t(lang, k)}</li>`).join('');
+  }
+
+  // Mode switcher
+  function setActiveMode(mode: NavMode) {
+    controller.setMode(mode);
+    document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === mode);
+    });
+    flyoverBar.classList.toggle('hidden', mode !== 'flyover');
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.mode;
+      if (m === 'places') {
+        document.getElementById('places-modal')!.classList.remove('hidden');
+        (document.getElementById('places-filter') as HTMLInputElement).focus();
+        return;
+      }
+      if (m === 'explore' || m === 'walk' || m === 'flyover') {
+        setActiveMode(m);
+      }
+    });
+  });
+
+  // Flyover controls
+  const pauseBtn = document.getElementById('btn-flyover-pause')!;
+  pauseBtn.addEventListener('click', () => {
+    controller.flyoverPaused = !controller.flyoverPaused;
+    pauseBtn.textContent = t(lang, controller.flyoverPaused ? 'flyover.resume' : 'flyover.pause');
+  });
+  document.getElementById('btn-flyover-next')!.addEventListener('click', () => {
+    controller.nextFlyoverStop();
+  });
+
+  // Places modal
+  const placesFilter = document.getElementById('places-filter') as HTMLInputElement;
+  const placesList = document.getElementById('places-list')!;
+  function renderPlacesList() {
+    const q = placesFilter.value.toLowerCase().trim();
+    placesList.innerHTML = '';
+    for (const lm of LANDMARKS) {
+      if (q && !lm.name.toLowerCase().includes(q) && !lm.category[lang].toLowerCase().includes(q)) continue;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'place-card';
+      card.innerHTML = `<span class="place-card-name">${lm.name}</span><span class="place-card-cat">${lm.category[lang]}</span>`;
+      card.addEventListener('click', () => {
+        document.getElementById('places-modal')!.classList.add('hidden');
+        if (controller.mode === 'flyover') setActiveMode('explore');
+        controller.flyToLandmark(lm);
+      });
+      placesList.appendChild(card);
+    }
+  }
+  placesFilter.addEventListener('input', renderPlacesList);
+
+  // Search box
+  const searchInput = document.getElementById('search-input') as HTMLInputElement;
+  const searchClear = document.getElementById('search-clear')!;
+  const searchResults = document.getElementById('search-results')!;
+
+  function updateSearch() {
+    const q = searchInput.value;
+    searchClear.classList.toggle('hidden', q.length === 0);
+    const hits = searchLocations(q, worldData.streets);
+    if (hits.length === 0) {
+      searchResults.classList.add('hidden');
+      return;
+    }
+    searchResults.innerHTML = '';
+    for (const hit of hits) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const kindLabel = hit.landmark ? hit.landmark.category[lang] : t(lang, 'kind.street');
+      btn.innerHTML = `<span>${hit.name}</span><span class="hit-kind">${kindLabel}</span>`;
+      btn.addEventListener('click', () => {
+        searchResults.classList.add('hidden');
+        searchInput.blur();
+        if (controller.mode === 'flyover') setActiveMode('explore');
+        if (hit.landmark) controller.flyToLandmark(hit.landmark);
+        else controller.flyToPoint(hit.x, hit.z, 130);
+      });
+      li.appendChild(btn);
+      searchResults.appendChild(li);
+    }
+    searchResults.classList.remove('hidden');
+  }
+  searchInput.addEventListener('input', updateSearch);
+  searchClear.addEventListener('click', () => {
+    searchInput.value = '';
+    updateSearch();
+  });
+
+  // Popovers & utility buttons
+  const timePanel = document.getElementById('time-panel')!;
+  const layersPanel = document.getElementById('layers-panel')!;
+  const btnTime = document.getElementById('btn-time')!;
+  const btnLayers = document.getElementById('btn-layers')!;
+
+  function closePopovers() {
+    timePanel.classList.add('hidden');
+    layersPanel.classList.add('hidden');
+    btnTime.classList.remove('active');
+    btnLayers.classList.remove('active');
+  }
+
+  btnTime.addEventListener('click', () => {
+    const wasHidden = timePanel.classList.contains('hidden');
+    closePopovers();
+    if (wasHidden) {
+      timePanel.classList.remove('hidden');
+      btnTime.classList.add('active');
+    }
+  });
+
+  btnLayers.addEventListener('click', () => {
+    const wasHidden = layersPanel.classList.contains('hidden');
+    closePopovers();
+    if (wasHidden) {
+      layersPanel.classList.remove('hidden');
+      btnLayers.classList.add('active');
+    }
+  });
+
+  timeSlider.addEventListener('input', () => {
+    playingDaylight = false;
+    syncDaylightPlayLabel();
+    hour = parseFloat(timeSlider.value);
+    syncAtmosphere();
+  });
+
+  toggleRain.addEventListener('change', () => {
+    afterRain = toggleRain.checked;
+    syncAtmosphere();
+  });
+
+  document.getElementById('btn-daylight-play')!.addEventListener('click', () => {
+    playingDaylight = !playingDaylight;
+    syncDaylightPlayLabel();
+  });
+
+  (document.getElementById('toggle-labels') as HTMLInputElement).addEventListener('change', (e) => {
+    showLabels = (e.target as HTMLInputElement).checked;
+    labelsLayer.classList.toggle('hidden', !showLabels);
+  });
+
+  (document.getElementById('toggle-minimap') as HTMLInputElement).addEventListener('change', (e) => {
+    document.getElementById('minimap-wrap')!.classList.toggle('hidden', !(e.target as HTMLInputElement).checked);
+  });
+
+  (document.getElementById('toggle-trees') as HTMLInputElement).addEventListener('change', (e) => {
+    built.treesGroup.visible = (e.target as HTMLInputElement).checked;
+  });
+
+  document.getElementById('btn-copy-link')!.addEventListener('click', async () => {
+    const hash = encodeViewHash({
+      x: camera.position.x,
+      y: camera.position.y,
+      z: camera.position.z,
+      tx: controller.controls.target.x,
+      ty: controller.controls.target.y,
+      tz: controller.controls.target.z,
+      mode: controller.mode,
+      hour,
+      afterRain,
+    });
+    window.history.replaceState(null, '', hash);
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+    } catch {
+      // Clipboard may be blocked in non-HTTPS contexts; hash is still updated in URL bar
+    }
+    showToast(t(lang, 'layers.copied'));
+  });
+
+  document.getElementById('btn-lang')!.addEventListener('click', () => {
+    lang = nextLang(lang);
+    applyLang();
+  });
+
+  function openMapModal() {
+    closePopovers();
+    document.getElementById('map-modal')!.classList.remove('hidden');
+  }
+  document.getElementById('btn-map')!.addEventListener('click', openMapModal);
+  document.getElementById('minimap-btn')!.addEventListener('click', openMapModal);
+
+  function openCredits() {
+    closePopovers();
+    document.getElementById('credits-modal')!.classList.remove('hidden');
+  }
+  document.getElementById('btn-credits')!.addEventListener('click', openCredits);
+  document.getElementById('btn-help')!.addEventListener('click', openCredits);
+
+  document.getElementById('btn-photo')!.addEventListener('click', () => {
+    renderer.render(scene, camera);
+    const link = document.createElement('a');
+    link.download = `premia-de-mar-3d-${formatHour(hour).replace(':', '')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    showToast(t(lang, 'toast.photo'));
+  });
+
+  document.getElementById('btn-fullscreen')!.addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  document.getElementById('btn-north')!.addEventListener('click', () => controller.faceNorth());
+  document.getElementById('btn-zoom-in')!.addEventListener('click', () => controller.zoom(0.75));
+  document.getElementById('btn-zoom-out')!.addEventListener('click', () => controller.zoom(1.33));
+  document.getElementById('btn-home')!.addEventListener('click', () => {
+    if (controller.mode === 'flyover') setActiveMode('explore');
+    controller.flyToLandmark(LANDMARKS[0]);
+  });
+
+  // Double-click ground to move there
+  const raycaster = new THREE.Raycaster();
+  canvas.addEventListener('dblclick', (e) => {
+    const ndc = new THREE.Vector2(
+      (e.clientX / window.innerWidth) * 2 - 1,
+      -(e.clientY / window.innerHeight) * 2 + 1,
+    );
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObject(built.ground);
+    if (hits.length > 0) {
+      const p = hits[0].point;
+      controller.flyToPoint(p.x, p.z, 110, 0.9);
+    }
+  });
+
+  // Modal close handlers
+  document.querySelectorAll<HTMLElement>('.modal-close').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById(btn.dataset.close!)?.classList.add('hidden');
+    });
+  });
+  document.querySelectorAll<HTMLElement>('.modal-backdrop').forEach((bg) => {
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg) bg.classList.add('hidden');
+    });
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (e.key === 'Escape') (e.target as HTMLElement).blur();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === 'm') openMapModal();
+    else if (k === 'h') controller.flyToLandmark(LANDMARKS[0]);
+    else if (k === 'l') {
+      playingDaylight = !playingDaylight;
+      syncDaylightPlayLabel();
+    } else if (k === 'p') document.getElementById('btn-photo')!.click();
+    else if (k === 'f') document.getElementById('btn-fullscreen')!.click();
+    else if (k === '?') openCredits();
+    else if (e.key === 'Escape') {
+      closePopovers();
+      document.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  applyLang();
+  setLoading(100, t(lang, 'loading.world'));
+  const loadingScreen = document.getElementById('loading-screen')!;
+  loadingScreen.classList.add('fade-out');
+  window.setTimeout(() => loadingScreen.remove(), 500);
+
+  // Main render loop
+  const clock = new THREE.Clock();
+  const compassNeedle = document.getElementById('compass-needle')!;
+  const locationName = document.getElementById('location-name')!;
+  const mapModal = document.getElementById('map-modal')!;
+  const projVec = new THREE.Vector3();
+  let frame = 0;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, clock.getDelta());
+    const elapsed = clock.elapsedTime;
+
+    if (playingDaylight) {
+      hour += dt * 0.9;
+      if (hour > 22.5) hour = 6.0;
+      syncAtmosphere();
+    }
+
+    controller.update(dt);
+    built.updateSea(elapsed);
+    renderer.render(scene, camera);
+
+    const heading = controller.getHeadingRadians();
+    compassNeedle.style.transform = `rotate(${-heading}rad)`;
+
+    // Update floating 3D labels
+    if (showLabels) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      for (const { lm, el } of labelEls) {
+        projVec.set(lm.x, 22, lm.z);
+        const dist = camera.position.distanceTo(projVec);
+        projVec.project(camera);
+        const visible = projVec.z < 1 && dist < 1350 && Math.abs(projVec.x) <= 1.05 && Math.abs(projVec.y) <= 1.05;
+        if (!visible) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+        } else {
+          el.style.opacity = dist > 1050 ? '0.5' : '1';
+          el.style.pointerEvents = 'auto';
+          el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+          el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+        }
+      }
+    }
+
+    // Throttle minimap & location readout updates to ~15 fps
+    frame++;
+    if (frame % 4 === 0) {
+      const focusX = controller.mode === 'walk' ? camera.position.x : controller.controls.target.x;
+      const focusZ = controller.mode === 'walk' ? camera.position.z : controller.controls.target.z;
+      minimap.renderMini(focusX, focusZ, heading);
+      if (!mapModal.classList.contains('hidden')) {
+        minimap.renderTownMap(focusX, focusZ, heading);
+      }
+      if (frame % 16 === 0) {
+        locationName.textContent = findNearestLocation(focusX, focusZ, worldData.streets);
+      }
+    }
+  }
+
+  animate();
+}
+
+init().catch((err) => {
+  console.error(err);
+  const detail = document.getElementById('loading-detail');
+  if (detail) detail.textContent = `Error: ${err instanceof Error ? err.message : String(err)}`;
+});
