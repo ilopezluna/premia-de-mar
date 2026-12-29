@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PbrLibrary } from './pbrTextures';
+import type { FacadeStyle, PbrLibrary } from './pbrTextures';
 import { LANDMARKS } from './places';
 import type { TerrainSampler } from './terrain';
 import type { Building } from './types';
@@ -9,8 +9,6 @@ export interface BuiltBuildings {
   wallMaterials: THREE.MeshStandardMaterial[];
   roofMaterials: THREE.MeshStandardMaterial[];
 }
-
-type FacadeStyle = 'townhouse' | 'apartments' | 'coastal' | 'civic';
 
 interface MeshBucket {
   pos: number[];
@@ -28,19 +26,48 @@ function hash2(x: number, z: number): number {
   return s - Math.floor(s);
 }
 
+// Richer Catalan / Maresme color variety so adjacent buildings read distinctly
 const STYLE_TINTS: Record<FacadeStyle, number[]> = {
-  townhouse: [0xf7e7cf, 0xf0d5b5, 0xead0b8, 0xf5ece0, 0xe8c4a0, 0xe4d5c3],
-  apartments: [0xeee2d1, 0xe3cfba, 0xdccbb8, 0xf2e9dc, 0xd9c2ad],
-  coastal: [0xf8f6f2, 0xf2ede4, 0xede6da, 0xf6f0e6],
-  civic: [0xe6dac4, 0xdacbb0, 0xd6d2ca, 0xe0d0b8],
+  casaDeCos: [0xfaf6ee, 0xf2dfc2, 0xe8c7a6, 0xedd3be, 0xe2e8ea, 0xf5e8cf],
+  obraVista: [0xf4e6dc, 0xe6d4c8, 0xffece0, 0xdfd0c4], // brick texture already carries terracotta color
+  eixampleStucco: [0xeed6b8, 0xe5bfa0, 0xf0e4d0, 0xd8c9b8, 0xe2cbb2, 0xcdc4b8],
+  coastalWhite: [0xffffff, 0xf7f4ee, 0xf2efe8, 0xeaeef0],
+  modernGray: [0xdad8d2, 0xcac6be, 0xe4e0d8, 0xbec0c2],
+  industrial: [0xd8dce0, 0xcfd3d6, 0xe0d6c8],
 };
 
-function chooseStyle(b: Building, cz: number, seed: number): FacadeStyle {
-  if (b.k === 'church' || b.k === 'civic' || b.k === 'industrial') return 'civic';
-  if (b.k === 'house' || b.h <= 8.5) return 'townhouse';
-  // Closer to the coast (+Z > 150) has more bright coastal whitewashed blocks
-  if (cz > 140 && seed > 0.35) return 'coastal';
-  return seed > 0.72 ? 'coastal' : 'apartments';
+function chooseStyle(b: Building, cx: number, cz: number, spanMin: number, seed: number): FacadeStyle {
+  if (b.k === 'industrial') return 'industrial';
+  if (b.k === 'house') return 'casaDeCos';
+
+  // Historic Nucli Antic around Sant Cristòfol has many traditional narrow cases de cos
+  const distOldTown = Math.hypot(cx, cz);
+  if (distOldTown < 240 && spanMin < 11 && b.h <= 11 && seed < 0.62) {
+    return 'casaDeCos';
+  }
+
+  // Seafront / coastal strip (+Z > 110) has bright whitewashed coastal apartments & modern blocks
+  if (cz > 110) {
+    if (seed < 0.45) return 'coastalWhite';
+    if (seed < 0.72) return 'obraVista';
+    return 'modernGray';
+  }
+
+  // Main Premià de Mar urban fabric: mix of Catalan obra vista brick, warm stucco, modern gray & coastal white
+  if (seed < 0.34) return 'obraVista';
+  if (seed < 0.64) return 'eixampleStucco';
+  if (seed < 0.82) return 'coastalWhite';
+  return 'modernGray';
+}
+
+function effectiveHeight(b: Building, style: FacadeStyle, cx: number, cz: number, seed: number): number {
+  // Preserve explicit OSM heights; add authentic Catalan skyline variation to generic default 10.2m buildings
+  if (Math.abs(b.h - 10.2) > 0.15) return b.h;
+  if (style === 'casaDeCos') return 6.8 + seed * 2.4;
+  if (style === 'industrial') return 6.5 + seed * 2.5;
+  // Gran Via / central Eixample blocks are typically 4-6 stories (13-19m)
+  const nearCenter = Math.hypot(cx, cz + 60) < 420;
+  return nearCenter ? 12.2 + seed * 6.8 : 9.8 + seed * 5.2;
 }
 
 function pushQuad(
@@ -80,13 +107,15 @@ export function buildArchitecture(
   pbr: PbrLibrary,
 ): BuiltBuildings {
   const group = new THREE.Group();
-  const church = LANDMARKS[0]; // Església de Sant Cristòfol (custom hero model)
+  const church = LANDMARKS[0];
 
   const wallBuckets: Record<FacadeStyle, MeshBucket> = {
-    townhouse: makeBucket(),
-    apartments: makeBucket(),
-    coastal: makeBucket(),
-    civic: makeBucket(),
+    casaDeCos: makeBucket(),
+    obraVista: makeBucket(),
+    eixampleStucco: makeBucket(),
+    coastalWhite: makeBucket(),
+    modernGray: makeBucket(),
+    industrial: makeBucket(),
   };
   const pitchedRoofBucket = makeBucket();
   const flatRoofBucket = makeBucket();
@@ -100,7 +129,6 @@ export function buildArchitecture(
     const ring = b.p;
     if (ring.length < 3) continue;
 
-    // Centroid + bounding radius
     let cx = 0;
     let cz = 0;
     let minX = Infinity;
@@ -118,14 +146,19 @@ export function buildArchitecture(
     cx /= ring.length;
     cz /= ring.length;
 
-    // Skip the generic OSM footprint right where our detailed Sant Cristòfol hero model sits
-    if (Math.hypot(cx - church.x, cz - church.z) < 20) continue;
+    // Skip generic OSM footprint where our detailed Església de Sant Cristòfol sits
+    if (Math.hypot(cx - church.x, cz - church.z) < 22) continue;
+
+    const spanW = maxX - minX;
+    const spanD = maxZ - minZ;
+    const spanMin = Math.min(spanW, spanD);
+    const seed = hash2(cx, cz);
+    const style = chooseStyle(b, cx, cz, spanMin, seed);
+    const height = effectiveHeight(b, style, cx, cz, hash2(cz, cx));
 
     const baseElev = terrain.heightAt(cx, cz);
-    const foundationY = baseElev - 2.6; // sunk into hills so buildings never float
-    const roofY = baseElev + b.h;
-    const seed = hash2(cx, cz);
-    const style = chooseStyle(b, cz, seed);
+    const foundationY = baseElev - 2.6;
+    const roofY = baseElev + height;
     const bucket = wallBuckets[style];
 
     const pal = STYLE_TINTS[style];
@@ -133,11 +166,11 @@ export function buildArchitecture(
     const wr = color.r;
     const wg = color.g;
     const wb = color.b;
-    // Contact Ambient Occlusion at street base (0.58) -> full brightness at upper facade
-    const cBot: [number, number, number] = [wr * 0.6, wg * 0.59, wb * 0.58];
+    // Contact ambient occlusion darkening at street level
+    const cBot: [number, number, number] = [wr * 0.62, wg * 0.61, wb * 0.6];
     const cTop: [number, number, number] = [wr, wg, wb];
 
-    // Ensure CCW winding (viewed from +Y above) so exterior wall faces & normals point OUTWARD
+    // Ensure CCW winding (viewed from +Y above) so exterior walls & normals point outward
     let area2 = 0;
     for (let i = 0; i < ring.length; i++) {
       const [x1, z1] = ring[i];
@@ -146,17 +179,15 @@ export function buildArchitecture(
     }
     const pts = area2 > 0 ? [...ring].reverse() : ring;
 
-    const spanW = maxX - minX;
-    const spanD = maxZ - minZ;
+    // Authentic Premià de Mar roof mix: ~70% flat Catalan terrats, ~30% pitched clay tile (houses & cases de cos)
     const isPitched =
       b.r === 'gabled' ||
       b.r === 'hipped' ||
-      ((b.k === 'house' || b.h <= 10.5) && spanW < 34 && spanD < 34 && pts.length <= 10 && seed > 0.25);
+      (style === 'casaDeCos' && spanW < 26 && spanD < 26 && pts.length <= 10 && seed > 0.2);
 
-    const parapetH = isPitched ? 0 : 0.75;
+    const parapetH = isPitched ? 0 : 0.9;
     const wallTopY = roofY + parapetH;
 
-    // Exterior walls with AO gradient
     for (let i = 0; i < pts.length; i++) {
       const [x1, z1] = pts[i];
       const [x2, z2] = pts[(i + 1) % pts.length];
@@ -167,8 +198,8 @@ export function buildArchitecture(
 
       const nx = -dz / len;
       const nz = dx / len;
-      const uSpan = Math.max(0.5, Math.round(len / 10));
-      const vTop = Math.max(1, Math.round((wallTopY - baseElev) / 11.5));
+      const uSpan = Math.max(0.5, Math.round(len / 9.5));
+      const vTop = Math.max(1, Math.round((wallTopY - baseElev) / 11));
 
       pushQuad(
         bucket,
@@ -186,17 +217,15 @@ export function buildArchitecture(
     }
 
     if (isPitched) {
-      // Hipped/pyramidal Mediterranean terracotta clay roof rising to ridge apex
-      const ridgeH = Math.min(3.8, Math.max(1.5, Math.min(spanW, spanD) * 0.24));
+      const ridgeH = Math.min(3.2, Math.max(1.3, spanMin * 0.22));
       const apexY = roofY + ridgeH;
-      const tint = 0.86 + seed * 0.26;
-      const rc: [number, number, number] = [tint, tint * 0.96, tint * 0.92];
-      const rcEave: [number, number, number] = [rc[0] * 0.82, rc[1] * 0.82, rc[2] * 0.82];
+      const tint = 0.85 + seed * 0.28;
+      const rc: [number, number, number] = [tint, tint * 0.95, tint * 0.91];
+      const rcEave: [number, number, number] = [rc[0] * 0.8, rc[1] * 0.8, rc[2] * 0.8];
 
       for (let i = 0; i < pts.length; i++) {
         const [x1, z1] = pts[i];
         const [x2, z2] = pts[(i + 1) % pts.length];
-        // Triangle (x1, roofY, z1) -> (x2, roofY, z2) -> (cx, apexY, cz)
         tmpA.set(x2 - x1, 0, z2 - z1);
         tmpB.set(cx - x1, ridgeH, cz - z1);
         tmpN.crossVectors(tmpB, tmpA).normalize();
@@ -205,24 +234,24 @@ export function buildArchitecture(
         const edgeLen = Math.hypot(x2 - x1, z2 - z1);
         const slopeLen = Math.hypot((x1 + x2) / 2 - cx, (z1 + z2) / 2 - cz, ridgeH);
 
-        // CCW viewed from outside/above: (p1, p2, apex)
         pitchedRoofBucket.pos.push(x1, roofY, z1, x2, roofY, z2, cx, apexY, cz);
         for (let k = 0; k < 3; k++) pitchedRoofBucket.norm.push(tmpN.x, tmpN.y, tmpN.z);
         pitchedRoofBucket.uv.push(0, 0, edgeLen / 5, 0, edgeLen / 10, slopeLen / 5);
         pitchedRoofBucket.col.push(...rcEave, ...rcEave, ...rc);
       }
     } else {
-      // Flat Mediterranean terrat with subtle rooftop penthouse (casetó)
+      // Flat Catalan terrat (terracotta pavers or light gravel depending on building style)
       const contour = pts.map(([x, z]) => new THREE.Vector2(x, z));
       const faces = THREE.ShapeUtils.triangulateShape(contour, []);
-      const rTone = 0.88 + seed * 0.2;
-      const rc: [number, number, number] = [rTone, rTone * 0.98, rTone * 0.95];
+      const isGravel = style === 'modernGray' || style === 'industrial';
+      const rc: [number, number, number] = isGravel
+        ? [0.78 + seed * 0.12, 0.8 + seed * 0.12, 0.82 + seed * 0.12]
+        : [0.92 + seed * 0.16, 0.84 + seed * 0.14, 0.78 + seed * 0.12];
 
       for (const [a, bIdx, cIdx] of faces) {
         const pa = pts[a];
         const pb = pts[bIdx];
         const pc = pts[cIdx];
-        // Upward-facing winding (+Y)
         flatRoofBucket.pos.push(pa[0], roofY, pa[1], pb[0], roofY, pb[1], pc[0], roofY, pc[1]);
         for (let k = 0; k < 3; k++) {
           flatRoofBucket.norm.push(0, 1, 0);
@@ -231,19 +260,18 @@ export function buildArchitecture(
         flatRoofBucket.uv.push(pa[0] / 8, pa[1] / 8, pb[0] / 8, pb[1] / 8, pc[0] / 8, pc[1] / 8);
       }
 
-      // Add a rooftop stairwell penthouse / utility box on larger flat-roof buildings
-      if (spanW > 11 && spanD > 11 && seed > 0.35) {
-        const pw = Math.min(4.8, spanW * 0.26);
-        const pd = Math.min(4.2, spanD * 0.26);
-        const ph = 2.2 + (seed - 0.35) * 1.4;
+      // Rooftop stairwell penthouse (casetó) on most flat Catalan apartment blocks
+      if (spanW > 10 && spanD > 10 && seed > 0.25) {
+        const pw = Math.min(5.2, spanW * 0.26);
+        const pd = Math.min(4.4, spanD * 0.26);
+        const ph = 2.3 + seed * 1.1;
         const x1 = cx - pw / 2;
         const x2 = cx + pw / 2;
         const z1 = cz - pd / 2;
         const z2 = cz + pd / 2;
-        const cP: [number, number, number] = [0.85, 0.83, 0.8];
-        const cPTop: [number, number, number] = [0.95, 0.93, 0.9];
+        const cP: [number, number, number] = [0.88, 0.86, 0.82];
+        const cPTop: [number, number, number] = [0.96, 0.94, 0.9];
 
-        // 4 sides + top into flatRoofBucket so it's 0 extra draw calls
         pushQuad(flatRoofBucket, [x1, roofY, z2], [x2, roofY, z2], [x2, roofY + ph, z2], [x1, roofY + ph, z2], [0, 0, 1], 1, 0, 0.5, cP, cPTop);
         pushQuad(flatRoofBucket, [x2, roofY, z1], [x1, roofY, z1], [x1, roofY + ph, z1], [x2, roofY + ph, z1], [0, 0, -1], 1, 0, 0.5, cP, cPTop);
         pushQuad(flatRoofBucket, [x2, roofY, z2], [x2, roofY, z1], [x2, roofY + ph, z1], [x2, roofY + ph, z2], [1, 0, 0], 1, 0, 0.5, cP, cPTop);
@@ -254,25 +282,27 @@ export function buildArchitecture(
   }
 
   const wallMaterials: THREE.MeshStandardMaterial[] = [];
-  (['townhouse', 'apartments', 'coastal', 'civic'] as FacadeStyle[]).forEach((style) => {
-    const bucket = wallBuckets[style];
-    if (bucket.pos.length === 0) return;
-    const set = pbr.facades[style];
-    const mat = new THREE.MeshStandardMaterial({
-      map: set.map,
-      bumpMap: set.bumpMap,
-      bumpScale: 0.25,
-      roughnessMap: set.roughnessMap,
-      roughness: 0.9,
-      metalness: 0.08,
-      emissiveMap: set.emissiveMap,
-      emissive: new THREE.Color(0xffc974),
-      emissiveIntensity: 0.15,
-      vertexColors: true,
-    });
-    wallMaterials.push(mat);
-    group.add(finalizeBucket(bucket, mat));
-  });
+  (['casaDeCos', 'obraVista', 'eixampleStucco', 'coastalWhite', 'modernGray', 'industrial'] as FacadeStyle[]).forEach(
+    (style) => {
+      const bucket = wallBuckets[style];
+      if (bucket.pos.length === 0) return;
+      const set = pbr.facades[style];
+      const mat = new THREE.MeshStandardMaterial({
+        map: set.map,
+        bumpMap: set.bumpMap,
+        bumpScale: style === 'obraVista' ? 0.34 : 0.24,
+        roughnessMap: set.roughnessMap,
+        roughness: 0.9,
+        metalness: style === 'modernGray' ? 0.14 : 0.06,
+        emissiveMap: set.emissiveMap,
+        emissive: new THREE.Color(0xffc974),
+        emissiveIntensity: 0.15,
+        vertexColors: true,
+      });
+      wallMaterials.push(mat);
+      group.add(finalizeBucket(bucket, mat));
+    },
+  );
 
   const roofMaterials: THREE.MeshStandardMaterial[] = [];
   if (pitchedRoofBucket.pos.length > 0) {
@@ -294,7 +324,7 @@ export function buildArchitecture(
     const mat = new THREE.MeshStandardMaterial({
       map: pbr.flatRoof.map,
       bumpMap: pbr.flatRoof.bumpMap,
-      bumpScale: 0.2,
+      bumpScale: 0.22,
       roughnessMap: pbr.flatRoof.roughnessMap,
       roughness: 0.88,
       metalness: 0.05,

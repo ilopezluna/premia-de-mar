@@ -75,6 +75,8 @@ export function buildStreetsAndLife(
   roads: Road[],
   rails: [number, number][][],
   osmTrees: [number, number][],
+  beaches: [number, number][][],
+  greens: [number, number][][],
   terrain: TerrainSampler,
   pbr: PbrLibrary,
 ): BuiltStreets {
@@ -250,6 +252,79 @@ export function buildStreetsAndLife(
     if (m) roadsGroup.add(m);
   });
 
+  // 3D textured beaches & green parks from OSM polygons
+  function buildFlatPolygons(
+    polys: [number, number][][],
+    yOffset: number,
+    uvScale: number,
+    mat: THREE.MeshStandardMaterial,
+  ) {
+    const pos: number[] = [];
+    const norm: number[] = [];
+    const uv: number[] = [];
+    for (const ring of polys) {
+      if (ring.length < 3) continue;
+      const contour = ring.map(([x, z]) => new THREE.Vector2(x, z));
+      const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+      for (const [a, bIdx, cIdx] of faces) {
+        const pa = ring[a];
+        const pb = ring[bIdx];
+        const pc = ring[cIdx];
+        pos.push(
+          pa[0],
+          terrain.heightAt(pa[0], pa[1]) + yOffset,
+          pa[1],
+          pb[0],
+          terrain.heightAt(pb[0], pb[1]) + yOffset,
+          pb[1],
+          pc[0],
+          terrain.heightAt(pc[0], pc[1]) + yOffset,
+          pc[1],
+        );
+        for (let k = 0; k < 3; k++) norm.push(0, 1, 0);
+        uv.push(pa[0] / uvScale, pa[1] / uvScale, pb[0] / uvScale, pb[1] / uvScale, pc[0] / uvScale, pc[1] / uvScale);
+      }
+    }
+    if (pos.length === 0) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    roadsGroup.add(mesh);
+  }
+
+  buildFlatPolygons(
+    beaches,
+    0.22,
+    14,
+    new THREE.MeshStandardMaterial({
+      map: pbr.sand.map,
+      bumpMap: pbr.sand.bumpMap,
+      bumpScale: 0.14,
+      roughness: 0.94,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      side: THREE.DoubleSide,
+    }),
+  );
+
+  buildFlatPolygons(
+    greens,
+    0.24,
+    12,
+    new THREE.MeshStandardMaterial({
+      map: pbr.grass.map,
+      bumpMap: pbr.grass.bumpMap,
+      bumpScale: 0.16,
+      roughness: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      side: THREE.DoubleSide,
+    }),
+  );
+
   // Instanced Streetlamps
   const lampBulbMaterial = new THREE.MeshStandardMaterial({
     color: 0xfff0cc,
@@ -323,61 +398,84 @@ export function buildStreetsAndLife(
   }
 
   if (regularTrees.length > 0) {
-    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.6, 6);
+    // Organic multi-cluster Mediterranean trees (3 overlapping foliage clusters per tree)
+    const trunkGeo = new THREE.CylinderGeometry(0.2, 0.34, 3.8, 6);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4636, roughness: 0.94 });
-    const crownGeo = new THREE.IcosahedronGeometry(2.8, 1);
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x4b7742, roughness: 0.88 });
+    const crownGeo = new THREE.DodecahedronGeometry(2.1, 1);
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x4d7843, roughness: 0.9 });
 
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, regularTrees.length);
-    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, regularTrees.length);
+    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, regularTrees.length * 3);
     crowns.castShadow = true;
     crowns.receiveShadow = true;
 
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
+    const clusterOffsets: [number, number, number, number][] = [
+      [0, 4.9, 0, 1.05],
+      [1.1, 4.1, 0.7, 0.78],
+      [-1.0, 4.2, -0.8, 0.82],
+    ];
+
     regularTrees.forEach((t, i) => {
-      const s = 0.78 + hash(t.x, t.z) * 0.65;
-      dummy.position.set(t.x, t.y + 1.8 * s, t.z);
-      dummy.rotation.set(0, hash(t.z, t.x) * Math.PI * 2, 0);
+      const s = 0.75 + hash(t.x, t.z) * 0.65;
+      const rot = hash(t.z, t.x) * Math.PI * 2;
+      dummy.position.set(t.x, t.y + 1.9 * s, t.z);
+      dummy.rotation.set(0, rot, 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(t.x, t.y + 4.5 * s, t.z);
-      dummy.scale.set(s * 1.18, s * 0.88, s * 1.18);
-      dummy.updateMatrix();
-      crowns.setMatrixAt(i, dummy.matrix);
+      clusterOffsets.forEach(([ox, oy, oz, cs], k) => {
+        const rx = ox * Math.cos(rot) - oz * Math.sin(rot);
+        const rz = ox * Math.sin(rot) + oz * Math.cos(rot);
+        dummy.position.set(t.x + rx * s, t.y + oy * s, t.z + rz * s);
+        dummy.rotation.set(k * 0.5, rot + k * 1.2, 0);
+        dummy.scale.set(s * cs * 1.12, s * cs * 0.82, s * cs * 1.12);
+        dummy.updateMatrix();
+        crowns.setMatrixAt(i * 3 + k, dummy.matrix);
 
-      col.setHSL(0.27 + hash(t.x + 1, t.z) * 0.06, 0.36, 0.28 + hash(t.x, t.z + 2) * 0.11);
-      crowns.setColorAt(i, col);
+        col.setHSL(
+          0.25 + hash(t.x + k, t.z) * 0.07,
+          0.34 + k * 0.04,
+          0.26 + hash(t.x, t.z + k) * 0.12,
+        );
+        crowns.setColorAt(i * 3 + k, col);
+      });
     });
     detailsGroup.add(trunks, crowns);
   }
 
   if (palmTrees.length > 0) {
-    const pTrunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 7.2, 6);
+    // Realistic Mediterranean coastal palms with 6 arching fronds per crown
+    const pTrunkGeo = new THREE.CylinderGeometry(0.16, 0.3, 7.6, 7);
     const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7b634b, roughness: 0.92 });
-    const frondGeo = new THREE.ConeGeometry(3.2, 1.8, 7);
-    frondGeo.rotateX(Math.PI);
-    const frondMat = new THREE.MeshStandardMaterial({ color: 0x528246, roughness: 0.82 });
+    const frondGeo = new THREE.BoxGeometry(0.55, 0.12, 3.6);
+    frondGeo.translate(0, 0, 1.7);
+    const frondMat = new THREE.MeshStandardMaterial({ color: 0x4f7f42, roughness: 0.84 });
 
     const trunks = new THREE.InstancedMesh(pTrunkGeo, pTrunkMat, palmTrees.length);
-    const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palmTrees.length);
+    const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palmTrees.length * 6);
     fronds.castShadow = true;
 
     const dummy = new THREE.Object3D();
     palmTrees.forEach((p, i) => {
       const s = 0.85 + hash(p.x, p.z) * 0.4;
-      dummy.position.set(p.x, p.y + 3.6 * s, p.z);
-      dummy.rotation.set(0.05, hash(p.z, p.x) * Math.PI * 2, 0.04);
+      const baseRot = hash(p.z, p.x) * Math.PI * 2;
+      dummy.position.set(p.x, p.y + 3.8 * s, p.z);
+      dummy.rotation.set(0.05, baseRot, 0.04);
       dummy.scale.setScalar(s);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(p.x, p.y + 7.2 * s, p.z);
-      dummy.rotation.set(0, hash(p.x, p.z) * Math.PI * 2, 0);
-      dummy.updateMatrix();
-      fronds.setMatrixAt(i, dummy.matrix);
+      for (let f = 0; f < 6; f++) {
+        const yaw = baseRot + (f * Math.PI) / 3;
+        dummy.position.set(p.x, p.y + 7.5 * s, p.z);
+        dummy.rotation.set(0.32 + (f % 2) * 0.14, yaw, 0, 'YXZ');
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        fronds.setMatrixAt(i * 6 + f, dummy.matrix);
+      }
     });
     detailsGroup.add(trunks, fronds);
   }

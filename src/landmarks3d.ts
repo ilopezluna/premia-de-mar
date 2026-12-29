@@ -9,159 +9,204 @@ export interface BuiltLandmarks {
   updateBoats: (elapsed: number) => void;
 }
 
+// Authentic Església de Sant Cristòfol de Premià de Mar:
+// Whitewashed Baroque facade with undulating gable, grey granite portal,
+// glazed terracotta crossing dome, and left-side square-to-octagonal brick bell tower.
 function buildSantCristofol(pbr: PbrLibrary, stainedGlassMat: THREE.MeshStandardMaterial): THREE.Group {
   const g = new THREE.Group();
 
-  const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0xd4be98,
-    bumpMap: pbr.facades.civic.bumpMap,
-    bumpScale: 0.28,
+  const whitePlasterMat = new THREE.MeshStandardMaterial({
+    color: 0xefece4,
+    bumpMap: pbr.facades.casaDeCos.bumpMap,
+    bumpScale: 0.16,
     roughness: 0.88,
-    metalness: 0.03,
+    metalness: 0.02,
+  });
+  const graniteMat = new THREE.MeshStandardMaterial({
+    color: 0x7a7d80,
+    bumpMap: pbr.pedestrian.bumpMap,
+    bumpScale: 0.2,
+    roughness: 0.78,
+    metalness: 0.06,
+  });
+  const brickTowerMat = new THREE.MeshStandardMaterial({
+    color: 0xc27756,
+    bumpMap: pbr.facades.obraVista.bumpMap,
+    bumpScale: 0.28,
+    roughness: 0.86,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0xbba47d,
-    roughness: 0.84,
-  });
-  const darkArchMat = new THREE.MeshStandardMaterial({
-    color: 0x26221e,
-    roughness: 0.95,
+    color: 0xd8d2c6,
+    roughness: 0.82,
   });
   const roofMat = new THREE.MeshStandardMaterial({
     map: pbr.terracottaRoof.map,
     bumpMap: pbr.terracottaRoof.bumpMap,
     bumpScale: 0.35,
-    color: 0xb66c4e,
-    roughness: 0.84,
+    color: 0xb65e3d,
+    roughness: 0.82,
   });
-  const ironMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2f34,
-    roughness: 0.45,
-    metalness: 0.78,
+  const glazedDomeMat = new THREE.MeshStandardMaterial({
+    color: 0xa6482e,
+    roughness: 0.36,
+    metalness: 0.12,
+  });
+  const darkRecessMat = new THREE.MeshStandardMaterial({
+    color: 0x22201e,
+    roughness: 0.95,
   });
 
-  // Main nave
-  const nave = new THREE.Mesh(new THREE.BoxGeometry(16, 15, 32), stoneMat);
-  nave.position.set(0, 7.5, 0);
+  // Main nave (whitewashed Catalan plaster)
+  const nave = new THREE.Mesh(new THREE.BoxGeometry(15.5, 14.5, 31), whitePlasterMat);
+  nave.position.set(0, 7.25, 0);
   nave.castShadow = true;
   nave.receiveShadow = true;
   g.add(nave);
 
-  // Side aisles / chapels
-  const aisles = new THREE.Mesh(new THREE.BoxGeometry(22, 9.5, 24), stoneMat);
-  aisles.position.set(0, 4.75, 1);
+  // Side aisles & transept arms (Latin cross plan)
+  const aisles = new THREE.Mesh(new THREE.BoxGeometry(21.5, 9.2, 23), whitePlasterMat);
+  aisles.position.set(0, 4.6, 0.5);
   aisles.castShadow = true;
   aisles.receiveShadow = true;
   g.add(aisles);
 
-  // Buttresses along the nave
-  for (let i = -2; i <= 2; i++) {
-    for (const side of [-1, 1]) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, 13.5, 1.4), trimMat);
-      b.position.set(side * 8.4, 6.75, i * 5.6);
-      b.castShadow = true;
-      g.add(b);
-    }
-  }
+  const transept = new THREE.Mesh(new THREE.BoxGeometry(23.5, 13.5, 9.5), whitePlasterMat);
+  transept.position.set(0, 6.75, -5.5);
+  transept.castShadow = true;
+  g.add(transept);
 
-  // Pitched nave roof (prism)
+  // Pitched terracotta nave roof
   const roofShape = new THREE.Shape();
-  roofShape.moveTo(-8.8, 0);
-  roofShape.lineTo(0, 5.2);
-  roofShape.lineTo(8.8, 0);
+  roofShape.moveTo(-8.4, 0);
+  roofShape.lineTo(0, 4.6);
+  roofShape.lineTo(8.4, 0);
   roofShape.closePath();
-  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 33, bevelEnabled: false });
-  roofGeo.translate(0, 15, -16.5);
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 31.6, bevelEnabled: false });
+  roofGeo.translate(0, 14.5, -15.8);
   const roof = new THREE.Mesh(roofGeo, roofMat);
   roof.castShadow = true;
-  roof.receiveShadow = true;
   g.add(roof);
 
-  // Rounded apse at north end
-  const apse = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 14, 16), stoneMat);
-  apse.position.set(0, 7, -16);
-  apse.castShadow = true;
-  g.add(apse);
-  const apseDome = new THREE.Mesh(new THREE.ConeGeometry(7.8, 4.2, 16), roofMat);
-  apseDome.position.set(0, 16.1, -16);
-  apseDome.castShadow = true;
-  g.add(apseDome);
+  // Octagonal crossing drum (cimbori) & glazed terracotta dome over the transept
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 4.2, 8), whitePlasterMat);
+  drum.position.set(0, 16.4, -5.5);
+  drum.castShadow = true;
+  g.add(drum);
 
-  // Front baroque portal + rose window
-  const portal = new THREE.Mesh(new THREE.BoxGeometry(4.4, 6.2, 0.9), trimMat);
-  portal.position.set(0, 3.1, 16.0);
-  g.add(portal);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(3.0, 4.8, 0.4), darkArchMat);
-  door.position.set(0, 2.4, 16.35);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(5.0, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), glazedDomeMat);
+  dome.position.set(0, 18.4, -5.5);
+  dome.castShadow = true;
+  g.add(dome);
+
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.4, 8), trimMat);
+  lantern.position.set(0, 24.1, -5.5);
+  g.add(lantern);
+
+  // Undulating Baroque front facade gable (frontis ondulat)
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-10.5, 0);
+  gableShape.lineTo(-10.5, 11.5);
+  gableShape.quadraticCurveTo(-7.2, 13.5, -5.2, 16.2);
+  gableShape.quadraticCurveTo(0, 20.6, 5.2, 16.2);
+  gableShape.quadraticCurveTo(7.2, 13.5, 10.5, 11.5);
+  gableShape.lineTo(10.5, 0);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 1.2, bevelEnabled: false });
+  gableGeo.translate(0, 0, 15.1);
+  const facadeWall = new THREE.Mesh(gableGeo, whitePlasterMat);
+  facadeWall.castShadow = true;
+  facadeWall.receiveShadow = true;
+  g.add(facadeWall);
+
+  // Sculpted grey granite portal (portada de pedra de granit gris) + niche + circular oculus
+  const portalFrame = new THREE.Mesh(new THREE.BoxGeometry(5.4, 7.2, 0.9), graniteMat);
+  portalFrame.position.set(0, 3.6, 16.2);
+  portalFrame.castShadow = true;
+  g.add(portalFrame);
+
+  const portalPediment = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.85, 1.15), graniteMat);
+  portalPediment.position.set(0, 7.45, 16.25);
+  g.add(portalPediment);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.2, 0.4), darkRecessMat);
+  door.position.set(0, 2.6, 16.55);
   g.add(door);
 
-  const roseRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.35, 10, 24), trimMat);
-  roseRing.position.set(0, 12.2, 16.1);
-  g.add(roseRing);
-  const roseGlass = new THREE.Mesh(new THREE.CircleGeometry(2.2, 24), stainedGlassMat);
-  roseGlass.position.set(0, 12.2, 16.08);
-  g.add(roseGlass);
+  // Niche above portal
+  const niche = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.5), graniteMat);
+  niche.position.set(0, 9.2, 16.35);
+  g.add(niche);
 
-  // Arched stained-glass side windows
-  for (let i = -2; i <= 2; i++) {
+  // Circular oculus with warm stained glass
+  const oculusRing = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.32, 10, 24), graniteMat);
+  oculusRing.position.set(0, 13.4, 16.36);
+  g.add(oculusRing);
+  const oculusGlass = new THREE.Mesh(new THREE.CircleGeometry(1.85, 24), stainedGlassMat);
+  oculusGlass.position.set(0, 13.4, 16.35);
+  g.add(oculusGlass);
+
+  // Side stained-glass clerestory windows
+  for (let i = -1; i <= 2; i++) {
     for (const side of [-1, 1]) {
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4.2), stainedGlassMat);
-      win.position.set(side * 8.05, 11.4, i * 5.6 + 2.6);
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 3.2), stainedGlassMat);
+      win.position.set(side * 7.82, 11.8, i * 5.2);
       win.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
       g.add(win);
     }
   }
 
-  // Iconic square Catalan Bell Tower (Campanar)
-  const towerX = 9.5;
-  const towerZ = 12.5;
-  const towerBase = new THREE.Mesh(new THREE.BoxGeometry(6.8, 28, 6.8), stoneMat);
-  towerBase.position.set(towerX, 14, towerZ);
+  // Iconic LEFT-SIDE Bell Tower (Campanar): square white base -> octagonal warm brick tower -> top turret
+  const towerX = -9.8;
+  const towerZ = 12.6;
+
+  // Square lower base (18th-19th c., whitewashed plaster)
+  const towerBase = new THREE.Mesh(new THREE.BoxGeometry(6.4, 17.5, 6.4), whitePlasterMat);
+  towerBase.position.set(towerX, 8.75, towerZ);
   towerBase.castShadow = true;
   towerBase.receiveShadow = true;
   g.add(towerBase);
 
-  // Cornices on the bell tower
-  for (const cy of [15, 22, 28.2]) {
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.65, 7.5), trimMat);
-    cornice.position.set(towerX, cy, towerZ);
-    cornice.castShadow = true;
-    g.add(cornice);
-  }
+  const baseCornice = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.65, 7.0), trimMat);
+  baseCornice.position.set(towerX, 17.6, towerZ);
+  g.add(baseCornice);
 
-  // Belfry arches + clock face
-  const clockMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e2, roughness: 0.4 });
-  const clock = new THREE.Mesh(new THREE.CircleGeometry(1.45, 20), clockMat);
-  clock.position.set(towerX, 20.2, towerZ + 3.45);
+  // Clock face on square section
+  const clockMat = new THREE.MeshStandardMaterial({ color: 0xf8f5ec, roughness: 0.35 });
+  const clock = new THREE.Mesh(new THREE.CircleGeometry(1.35, 20), clockMat);
+  clock.position.set(towerX, 14.8, towerZ + 3.26);
   g.add(clock);
 
-  const belfryTop = new THREE.Mesh(new THREE.BoxGeometry(6.2, 5.2, 6.2), trimMat);
-  belfryTop.position.set(towerX, 30.8, towerZ);
-  belfryTop.castShadow = true;
-  g.add(belfryTop);
+  // Upper OCTAGONAL tower (Lluís Bonet i Garí, exposed Catalan brick)
+  const octShaft = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.3, 11.5, 8), brickTowerMat);
+  octShaft.position.set(towerX, 23.6, towerZ);
+  octShaft.castShadow = true;
+  g.add(octShaft);
 
-  // Dark arched belfry openings on all 4 sides of the campanar
-  for (const [ox, oz, ry] of [
-    [0, 3.14, 0],
-    [0, -3.14, Math.PI],
-    [3.14, 0, Math.PI / 2],
-    [-3.14, 0, -Math.PI / 2],
-  ]) {
-    const opening = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.2), darkArchMat);
-    opening.position.set(towerX + ox, 30.6, towerZ + oz);
-    opening.rotation.y = ry;
-    g.add(opening);
+  // Belfry arches on all 8 octagonal faces
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + Math.PI / 8;
+    const arch = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 3.2), darkRecessMat);
+    arch.position.set(towerX + Math.sin(a) * 3.12, 24.4, towerZ + Math.cos(a) * 3.12);
+    arch.rotation.y = a;
+    g.add(arch);
   }
 
-  // Wrought-iron Catalan bell-frame crown (campanar de ferro)
-  const crown = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.14, 8, 16, Math.PI), ironMat);
-  crown.position.set(towerX, 33.4, towerZ);
-  g.add(crown);
-  const crown2 = crown.clone();
-  crown2.rotation.y = Math.PI / 2;
-  g.add(crown2);
+  const octCornice = new THREE.Mesh(new THREE.CylinderGeometry(3.65, 3.4, 0.7, 8), trimMat);
+  octCornice.position.set(towerX, 29.6, towerZ);
+  g.add(octCornice);
 
-  // Align slightly with Premià de Mar's coastal grid (~22 deg)
+  // Distinctive small octagonal top turret (torrella / minaret)
+  const turret = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.85, 5.2, 8), brickTowerMat);
+  turret.position.set(towerX, 32.5, towerZ);
+  turret.castShadow = true;
+  g.add(turret);
+
+  const turretCap = new THREE.Mesh(new THREE.ConeGeometry(1.85, 2.2, 8), glazedDomeMat);
+  turretCap.position.set(towerX, 36.2, towerZ);
+  turretCap.castShadow = true;
+  g.add(turretCap);
+
+  // Align with Premià de Mar coastal urban grid
   g.rotation.y = -0.34;
   return g;
 }
@@ -189,13 +234,44 @@ function buildFabricaDelGas(): THREE.Group {
   return g;
 }
 
+function buildPavedPlazas(terrain: TerrainSampler, pbr: PbrLibrary): THREE.Group {
+  const g = new THREE.Group();
+  const plazaMat = new THREE.MeshStandardMaterial({
+    map: pbr.pedestrian.map,
+    bumpMap: pbr.pedestrian.bumpMap,
+    bumpScale: 0.16,
+    roughnessMap: pbr.pedestrian.roughnessMap,
+    roughness: 0.86,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  // Crisp stone plazas around Sant Cristòfol / Plaça de l'Ajuntament and Plaça dels Països Catalans
+  const plazas = [
+    { x: LANDMARKS[0].x + 12, z: LANDMARKS[0].z + 24, w: 72, d: 52, rot: -0.34 },
+    { x: LANDMARKS[10].x, z: LANDMARKS[10].z, w: 68, d: 56, rot: -0.34 },
+  ];
+  for (const p of plazas) {
+    const geo = new THREE.PlaneGeometry(p.w, p.d);
+    geo.rotateX(-Math.PI / 2);
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * (p.w / 7), uv.getY(i) * (p.d / 7));
+    }
+    const mesh = new THREE.Mesh(geo, plazaMat);
+    mesh.position.set(p.x, terrain.heightAt(p.x, p.z) + 0.28, p.z);
+    mesh.rotation.y = p.rot;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  return g;
+}
+
 function buildMarinaBoats(
   piers: [number, number][][],
 ): { group: THREE.Group; updateBoats: (elapsed: number) => void } {
   const group = new THREE.Group();
   const marina = LANDMARKS.find((l) => l.id === 'marina-port')!;
 
-  // Build floating pontoons + moored sailboats along real OSM piers
   const pierMat = new THREE.MeshStandardMaterial({ color: 0xc8c2b6, roughness: 0.8 });
   const hullPositions: { x: number; z: number; angle: number; scale: number }[] = [];
 
@@ -213,7 +289,6 @@ function buildMarinaBoats(
       deck.receiveShadow = true;
       group.add(deck);
 
-      // Place sailboats perpendicular along both sides of marina piers
       if (Math.hypot((x1 + x2) / 2 - marina.x, (z1 + z2) / 2 - marina.z) < 280) {
         const count = Math.min(14, Math.floor(len / 11));
         for (let k = 1; k < count; k++) {
@@ -235,7 +310,6 @@ function buildMarinaBoats(
     }
   }
 
-  // Fallback moorings inside Marina basin if OSM piers are short
   if (hullPositions.length < 30) {
     for (let row = 0; row < 4; row++) {
       for (let col = 0; col < 12; col++) {
@@ -307,19 +381,22 @@ export function buildHeroLandmarks(
     metalness: 0.15,
   });
 
-  // 1. Església de Sant Cristòfol
+  // 1. Església de Sant Cristòfol (authentic Premià de Mar architecture)
   const churchLm = LANDMARKS[0];
   const church = buildSantCristofol(pbr, stainedGlassMat);
-  church.position.set(churchLm.x, terrain.heightAt(churchLm.x, churchLm.z) - 0.5, churchLm.z);
+  church.position.set(churchLm.x, terrain.heightAt(churchLm.x, churchLm.z) - 0.3, churchLm.z);
   group.add(church);
 
-  // 2. Museu de l'Estampació / Antiga Fàbrica del Gas chimney
+  // 2. Paved central Catalan plazas
+  group.add(buildPavedPlazas(terrain, pbr));
+
+  // 3. Museu de l'Estampació / Antiga Fàbrica del Gas chimney
   const gasLm = LANDMARKS.find((l) => l.id === 'museu-estampacio')!;
   const gas = buildFabricaDelGas();
   gas.position.set(gasLm.x + 14, terrain.heightAt(gasLm.x + 14, gasLm.z) - 0.4, gasLm.z - 6);
   group.add(gas);
 
-  // 3. Marina Port Premià piers & sailboats
+  // 4. Marina Port Premià piers & sailboats
   const marina = buildMarinaBoats(piers);
   group.add(marina.group);
 

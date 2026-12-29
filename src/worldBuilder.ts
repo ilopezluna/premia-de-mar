@@ -68,8 +68,16 @@ export function buildWorld(
   const landmarks = buildHeroLandmarks(terrain, pbr, world.piers);
   group.add(landmarks.group);
 
-  // 3D Streets, sidewalks, Rodalies R1 railway, streetlamps, parked cars, palms, and moving train
-  const streets = buildStreetsAndLife(world.roads, world.rails, world.trees, terrain, pbr);
+  // 3D Streets, sidewalks, beaches, parks, Rodalies R1 railway, streetlamps, parked cars, palms, and moving train
+  const streets = buildStreetsAndLife(
+    world.roads,
+    world.rails,
+    world.trees,
+    world.beaches,
+    world.greens,
+    terrain,
+    pbr,
+  );
   group.add(streets.roadsGroup);
   group.add(streets.detailsGroup);
 
