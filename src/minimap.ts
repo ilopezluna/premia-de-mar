@@ -1,8 +1,11 @@
 import { LANDMARKS } from './places';
+import { getBoundsCenterOffset } from './terrain';
 import type { WorldMeta } from './types';
 
 export class MinimapRenderer {
   private orthoImg: HTMLImageElement | null = null;
+  private offsetX: number;
+  private offsetZ: number;
 
   constructor(
     private miniCanvas: HTMLCanvasElement,
@@ -11,6 +14,10 @@ export class MinimapRenderer {
     orthoUrl: string,
     onSelectWorldPoint: (x: number, z: number) => void,
   ) {
+    const off = getBoundsCenterOffset(meta);
+    this.offsetX = off.offsetX;
+    this.offsetZ = off.offsetZ;
+
     const img = new Image();
     img.src = orthoUrl;
     img.onload = () => {
@@ -21,14 +28,14 @@ export class MinimapRenderer {
       const rect = this.townCanvas.getBoundingClientRect();
       const u = (e.clientX - rect.left) / rect.width;
       const v = (e.clientY - rect.top) / rect.height;
-      const x = (u - 0.5) * this.meta.widthM;
-      const z = (v - 0.5) * this.meta.heightM;
+      const x = (u - 0.5) * this.meta.widthM + this.offsetX;
+      const z = (v - 0.5) * this.meta.heightM + this.offsetZ;
       onSelectWorldPoint(x, z);
     });
   }
 
   private worldToUv(x: number, z: number): [number, number] {
-    return [x / this.meta.widthM + 0.5, z / this.meta.heightM + 0.5];
+    return [(x - this.offsetX) / this.meta.widthM + 0.5, (z - this.offsetZ) / this.meta.heightM + 0.5];
   }
 
   renderMini(camX: number, camZ: number, headingRad: number) {

@@ -105,10 +105,10 @@ describe('terrain elevation sampler', () => {
   const meta: WorldMeta = {
     centerLat: 41.4912,
     centerLon: 2.3578,
-    south: 41.4825,
-    north: 41.5005,
-    west: 2.3435,
-    east: 2.3725,
+    south: 41.4822,
+    north: 41.5002,
+    west: 2.3438,
+    east: 2.3718,
     widthM: 100,
     heightM: 100,
     generatedAt: '2026-01-01',
@@ -125,5 +125,20 @@ describe('terrain elevation sampler', () => {
     expect(sampler.heightAt(-50, -50)).toBeCloseTo(20, 5);
     expect(sampler.heightAt(50, 50)).toBeCloseTo(10, 5);
     expect(sampler.heightAt(500, 500)).toBeCloseTo(10, 5);
+  });
+
+  it('offsets sampling cleanly when bounds center differs from projection origin', () => {
+    const shiftedMeta: WorldMeta = {
+      ...meta,
+      south: 41.4775,
+      north: 41.5075, // midpoint 41.4925 -> ~144.7m north (-Z) of centerLat 41.4912
+    };
+    const sampler = createTerrainSampler(shiftedMeta, {
+      cols: 2,
+      rows: 2,
+      values: [20, 40, 0, 10],
+    });
+    expect(sampler.offsetZ).toBeLessThan(-140);
+    expect(sampler.heightAt(sampler.offsetX, sampler.offsetZ)).toBeCloseTo(17.5, 5);
   });
 });

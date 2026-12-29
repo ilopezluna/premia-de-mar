@@ -36,9 +36,9 @@ export async function buildWorld(
   if (world.elevation) {
     const pos = groundGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      pos.setY(i, terrain.heightAt(x, z));
+      const lx = pos.getX(i);
+      const lz = pos.getZ(i);
+      pos.setY(i, terrain.heightAt(lx + terrain.offsetX, lz + terrain.offsetZ));
     }
     groundGeo.computeVertexNormals();
   }
@@ -52,6 +52,7 @@ export async function buildWorld(
     metalness: 0.04,
   });
   const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.position.set(terrain.offsetX, 0, terrain.offsetZ);
   ground.receiveShadow = true;
   group.add(ground);
 

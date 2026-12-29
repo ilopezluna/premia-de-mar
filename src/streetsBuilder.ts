@@ -328,23 +328,23 @@ export function buildStreetsAndLife(
       if (midX > 625 && midX < 1055) continue;
 
       // Sample actual DEM terrain height at every vertex so promenade & beach sit cleanly ON TOP of ground down to the water
-      const lx1 = x1 + nx * 22;
-      const lz1 = z1 + nz * 22;
-      const rx1 = x1 + nx * 116;
-      const rz1 = z1 + nz * 116;
-      const lx2 = x2 + nx * 22;
-      const lz2 = z2 + nz * 22;
-      const rx2 = x2 + nx * 116;
-      const rz2 = z2 + nz * 116;
+      const lx1 = x1 + nx * 13;
+      const lz1 = z1 + nz * 13;
+      const rx1 = x1 + nx * 62;
+      const rz1 = z1 + nz * 62;
+      const lx2 = x2 + nx * 13;
+      const lz2 = z2 + nz * 13;
+      const rx2 = x2 + nx * 62;
+      const rz2 = z2 + nz * 62;
 
-      const py1 = terrain.heightAt(x1 + nx * 16, z1 + nz * 16) + 0.42;
-      const py2 = terrain.heightAt(x2 + nx * 16, z2 + nz * 16) + 0.42;
-      // Passeig Marítim stone promenade (+12m to +22m seaward of R1)
-      addRibbonSegment(promB, x1, py1, z1, x2, py2, z2, nx, nz, 12, 22, 0, 1.5, 8);
+      const py1 = terrain.heightAt(x1 + nx * 9, z1 + nz * 9) + 0.42;
+      const py2 = terrain.heightAt(x2 + nx * 9, z2 + nz * 9) + 0.42;
+      // Passeig Marítim stone promenade (+5m to +13m seaward of R1)
+      addRibbonSegment(promB, x1, py1, z1, x2, py2, z2, nx, nz, 5, 13, 0, 1.5, 8);
 
-      // Golden sand beach (+22m to +116m seaward of R1, reaching the Mediterranean shoreline)
-      const syL1 = terrain.heightAt(lx1, lz1) + 0.36;
-      const syL2 = terrain.heightAt(lx2, lz2) + 0.36;
+      // Golden sand beach (+13m to +62m seaward of R1, reaching the Mediterranean shoreline)
+      const syL1 = terrain.heightAt(lx1, lz1) + 0.34;
+      const syL2 = terrain.heightAt(lx2, lz2) + 0.34;
       const syR1 = terrain.heightAt(rx1, rz1) + 0.16;
       const syR2 = terrain.heightAt(rx2, rz2) + 0.16;
       const vLen = len / 20;
@@ -353,7 +353,7 @@ export function buildStreetsAndLife(
         lx1, syL1, lz1, lx2, syL2, lz2, rx2, syR2, rz2,
       );
       for (let k = 0; k < 6; k++) sandB.norm.push(0, 1, 0);
-      sandB.uv.push(0, 0, 5, vLen, 5, 0, 0, 0, 0, vLen, 5, vLen);
+      sandB.uv.push(0, 0, 3, vLen, 3, 0, 0, 0, 0, vLen, 3, vLen);
 
       // Add coastal palm trees along Passeig Marítim & beach umbrellas across the sand
       const steps = Math.max(1, Math.floor(len / 28));
@@ -362,12 +362,12 @@ export function buildStreetsAndLife(
         const px = x1 + dx * t;
         const pz = z1 + dz * t;
         if (px < -1200 || px > 1450) continue;
-        const palmX = px + nx * 17;
-        const palmZ = pz + nz * 17;
+        const palmX = px + nx * 10;
+        const palmZ = pz + nz * 10;
         streetTrees.push({ x: palmX, y: terrain.heightAt(palmX, palmZ) + 0.35, z: palmZ, palm: true });
 
-        if (umbrellaSpots.length < 120 && hash(px, pz) > 0.32) {
-          const dist = 42 + hash(pz, px) * 52;
+        if (umbrellaSpots.length < 110 && hash(px, pz) > 0.35) {
+          const dist = 22 + hash(pz, px) * 28;
           const ux = px + nx * dist;
           const uz = pz + nz * dist;
           umbrellaSpots.push({
