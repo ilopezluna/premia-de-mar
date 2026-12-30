@@ -6,6 +6,7 @@ import { encodeViewHash, decodeViewHash } from '../src/urlState';
 import { createTerrainSampler } from '../src/terrain';
 import { classifyFromOrthoRgb } from '../src/orthoSampler';
 import { floorsForHeight, windowBaysForLength } from '../src/buildingsBuilder';
+import { buildHeroMaquette } from '../src/heroMaquette';
 import { buildLidarLandmarks } from '../src/lidarLandmarks';
 import type { StreetEntry, WorldMeta } from '../src/types';
 
@@ -210,5 +211,24 @@ describe('50cm ICGC LiDAR landmark surface builder', () => {
     );
     expect(built.excludeIndices.has(0)).toBe(true);
     expect(built.group.children.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('hero maquette landmarks', () => {
+  it('builds the 5 architectural maquette landmarks and animates marina boats cleanly', () => {
+    const terrain = createTerrainSampler({
+      centerLat: 41.4912,
+      centerLon: 2.3578,
+      south: 41.4822,
+      north: 41.5002,
+      west: 2.3438,
+      east: 2.3718,
+      widthM: 100,
+      heightM: 100,
+      generatedAt: '2026-01-01',
+    });
+    const hero = buildHeroMaquette(terrain, new Set([4161, 4163]));
+    expect(hero.group.children.length).toBeGreaterThanOrEqual(5);
+    expect(() => hero.update(1.5)).not.toThrow();
   });
 });

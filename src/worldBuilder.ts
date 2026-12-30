@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { AtmosphereState } from './atmosphere';
 import { buildArchitecture } from './buildingsBuilder';
-import { buildLidarLandmarks, type LidarLandmarksData } from './lidarLandmarks';
+import { buildHeroMaquette } from './heroMaquette';
+import type { LidarLandmarksData } from './lidarLandmarks';
 import { createSkyAndSea } from './skyAndSea';
 import { createTerrainSampler, type TerrainSampler } from './terrain';
 import type { WorldData } from './types';
@@ -64,18 +65,22 @@ export async function buildWorld(
   scene.environmentIntensity = 0.42;
   group.add(skyAndSea.seaMesh);
 
-  // 50cm real ICGC LiDAR 3D surfaces for iconic landmarks (domes, bell towers, pitched roofs)
-  const lidarBuilt = lidarData ? buildLidarLandmarks(lidarData, world.buildings, terrain) : null;
-  if (lidarBuilt) group.add(lidarBuilt.group);
+  // Exclude only the 4 sculpted heritage footprints (keeping Ajuntament as pure Catastro+LiDAR)
+  const excludeIndices = new Set<number>();
+  if (lidarData) {
+    for (const lm of lidarData.landmarks) {
+      if (lm.id !== 'ajuntament') {
+        for (const idx of lm.exclude) excludeIndices.add(idx);
+      }
+    }
+  }
+
+  // Architecturally faithful maquette sculptures for the 5 iconic landmarks
+  const hero = buildHeroMaquette(terrain, excludeIndices);
+  group.add(hero.group);
 
   // 100% real Catastro INSPIRE + OSM building footprints, PNOA-LiDAR heights, ICGC ortho roofs & OSM finishes
-  const arch = buildArchitecture(
-    world.buildings,
-    terrain,
-    world.meta,
-    orthoTexture,
-    lidarBuilt?.excludeIndices,
-  );
+  const arch = buildArchitecture(world.buildings, terrain, world.meta, orthoTexture, excludeIndices);
   group.add(arch.group);
 
   // Empty placeholder group so HUD layers toggle stays compatible without synthetic props
@@ -137,6 +142,7 @@ export async function buildWorld(
     sunLight.position.set(sx + sunDir[0] * 900, focusY + sunDir[1] * 900, sz + sunDir[2] * 900);
 
     skyAndSea.update(elapsed);
+    hero.update(elapsed);
   }
 
   return {
