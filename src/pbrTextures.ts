@@ -104,11 +104,49 @@ function drawStripedAwning(
   bctx.fillRect(x, y, w, h);
 }
 
+function heightCanvasToNormalTex(src: HTMLCanvasElement, strength = 2.6): THREE.CanvasTexture {
+  const w = src.width;
+  const h = src.height;
+  const sctx = src.getContext('2d')!;
+  const srcData = sctx.getImageData(0, 0, w, h).data;
+  const [outCanvas, octx] = makeCanvas(w);
+  outCanvas.height = h;
+  const outImg = octx.createImageData(w, h);
+  const dst = outImg.data;
+
+  const sample = (x: number, y: number) => srcData[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dz = 1.0;
+      const invLen = 1 / Math.hypot(dx, dy, dz);
+
+      const idx = (y * w + x) * 4;
+      dst[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+      dst[idx + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
+      dst[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      dst[idx + 3] = 255;
+    }
+  }
+  octx.putImageData(outImg, 0, 0);
+  return toTex(outCanvas, false);
+}
+
 // Soft, natural film-grade facade compositing over real Poly Haven brick & plaster photos
 function createFacadeSet(
   style: FacadeStyle,
   basePhoto: HTMLImageElement | null,
-  baseNormal: THREE.Texture | null,
 ): FacadePbrSet {
   const S = 512;
   const [cCol, ctx] = makeCanvas(S);
@@ -278,9 +316,21 @@ function createFacadeSet(
     }
   }
 
+  // Subtle architectural weathering: soft rainwater streaks & plaster variation
+  for (let i = 0; i < 42; i++) {
+    const sx = hash(i, 4.1) * S;
+    const sw = 12 + hash(i, 8.7) * 34;
+    const grad = ctx.createLinearGradient(0, 0, 0, S);
+    grad.addColorStop(0, 'rgba(55, 48, 40, 0.06)');
+    grad.addColorStop(0.5, 'rgba(55, 48, 40, 0.02)');
+    grad.addColorStop(1, 'rgba(40, 35, 30, 0.08)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx, 0, sw, S);
+  }
+
   return {
     map: toTex(cCol, true),
-    normalMap: baseNormal ?? undefined,
+    normalMap: heightCanvasToNormalTex(cBump, style === 'obraVista' ? 3.2 : 2.6),
     bumpMap: toTex(cBump, false),
     roughnessMap: toTex(cRough, false),
     emissiveMap: toTex(cEm, true),
@@ -425,7 +475,6 @@ function createGrassSet(sandImg: HTMLImageElement | null): SurfacePbrSet {
 export async function loadPbrLibrary(): Promise<PbrLibrary> {
   const [
     brickImg,
-    brickNor,
     plasterImg,
     plasterNor,
     terraDiff,
@@ -445,7 +494,6 @@ export async function loadPbrLibrary(): Promise<PbrLibrary> {
     ...landmarkLoaded
   ] = await Promise.all([
     loadImage('./textures/brick_diff.jpg'),
-    loadTiledTex('./textures/brick_nor.jpg', false),
     loadImage('./textures/plaster_diff.jpg'),
     loadTiledTex('./textures/plaster_nor.jpg', false),
     loadTiledTex('./textures/terracotta_diff.jpg', true),
@@ -517,12 +565,12 @@ export async function loadPbrLibrary(): Promise<PbrLibrary> {
 
   return {
     facades: {
-      obraVista: createFacadeSet('obraVista', brickImg, brickNor),
-      casaDeCos: createFacadeSet('casaDeCos', plasterImg, plasterNor),
-      eixampleStucco: createFacadeSet('eixampleStucco', plasterImg, plasterNor),
-      coastalWhite: createFacadeSet('coastalWhite', plasterImg, plasterNor),
-      modernGray: createFacadeSet('modernGray', plasterImg, plasterNor),
-      industrial: createFacadeSet('industrial', plasterImg, plasterNor),
+      obraVista: createFacadeSet('obraVista', brickImg),
+      casaDeCos: createFacadeSet('casaDeCos', plasterImg),
+      eixampleStucco: createFacadeSet('eixampleStucco', plasterImg),
+      coastalWhite: createFacadeSet('coastalWhite', plasterImg),
+      modernGray: createFacadeSet('modernGray', plasterImg),
+      industrial: createFacadeSet('industrial', plasterImg),
     },
     partyWall,
     terracottaRoof: {

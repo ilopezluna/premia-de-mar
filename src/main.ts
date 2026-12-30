@@ -1,5 +1,9 @@
 import './style.css';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import {
   Camera,
   ChevronDown,
@@ -97,6 +101,31 @@ async function init() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.8, 12000);
+
+  // Real-time Ground-Truth Ambient Occlusion (GTAO) composer for soft Buer-style architectural contact shadows
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const gtaoPass = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+  gtaoPass.output = GTAOPass.OUTPUT.Default;
+  gtaoPass.updateGtaoMaterial({
+    radius: 4.2,
+    distanceExponent: 1.5,
+    thickness: 2.8,
+    scale: 1.1,
+    samples: 12,
+    distanceFallOff: 0.9,
+  });
+  gtaoPass.updatePdMaterial({
+    lumaPhi: 8,
+    depthPhi: 2,
+    normalPhi: 3,
+    radius: 6,
+    radiusExponent: 2,
+    rings: 2,
+    samples: 8,
+  });
+  composer.addPass(gtaoPass);
+  composer.addPass(new OutputPass());
 
   setLoading(30, t(lang, 'loading.ortho'));
   const worldRes = await fetch('./world/premia.json');
@@ -447,7 +476,7 @@ async function init() {
   document.getElementById('btn-help')!.addEventListener('click', openCredits);
 
   document.getElementById('btn-photo')!.addEventListener('click', () => {
-    renderer.render(scene, camera);
+    composer.render();
     const link = document.createElement('a');
     link.download = `premia-de-mar-3d-${formatHour(hour).replace(':', '')}.png`;
     link.href = canvas.toDataURL('image/png');
@@ -520,6 +549,7 @@ async function init() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
   });
 
   applyLang();
@@ -549,7 +579,7 @@ async function init() {
 
     controller.update(dt);
     built.update(elapsed);
-    renderer.render(scene, camera);
+    composer.render();
 
     const heading = controller.getHeadingRadians();
     compassNeedle.style.transform = `rotate(${-heading}rad)`;

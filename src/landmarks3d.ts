@@ -15,46 +15,67 @@ export interface BuiltLandmarks {
 function buildSantCristofol(pbr: PbrLibrary, stainedGlassMat: THREE.MeshStandardMaterial): THREE.Group {
   const g = new THREE.Group();
 
+  // Weathered Catalan lime plaster (using real Poly Haven plaster diffuse + normal map, never flat plastic white)
   const whitePlasterMat = new THREE.MeshStandardMaterial({
-    color: 0xefece4,
-    bumpMap: pbr.facades.casaDeCos.bumpMap,
-    bumpScale: 0.16,
-    roughness: 0.88,
+    color: 0xeae4d8,
+    map: pbr.partyWall.map,
+    normalMap: pbr.partyWall.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.91,
     metalness: 0.02,
   });
   const graniteMat = new THREE.MeshStandardMaterial({
-    color: 0x7a7d80,
-    bumpMap: pbr.pedestrian.bumpMap,
-    bumpScale: 0.2,
-    roughness: 0.78,
-    metalness: 0.06,
+    color: 0x76787a,
+    map: pbr.pedestrian.map,
+    normalMap: pbr.pedestrian.normalMap,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    roughness: 0.82,
+    metalness: 0.05,
   });
   const brickTowerMat = new THREE.MeshStandardMaterial({
-    color: 0xc27756,
-    bumpMap: pbr.facades.obraVista.bumpMap,
-    bumpScale: 0.28,
-    roughness: 0.86,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: 0xd8d2c6,
-    roughness: 0.82,
-  });
-  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0xca8464,
     map: pbr.terracottaRoof.map,
     normalMap: pbr.terracottaRoof.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    color: 0xb65e3d,
-    roughness: 0.82,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.88,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xd0c8ba,
+    normalMap: pbr.partyWall.normalMap,
+    roughness: 0.85,
+  });
+  const churchRoofTex = pbr.terracottaRoof.map.clone();
+  churchRoofTex.needsUpdate = true;
+  churchRoofTex.repeat.set(0.32, 0.32);
+  const churchRoofNor = pbr.terracottaRoof.normalMap?.clone();
+  if (churchRoofNor) {
+    churchRoofNor.needsUpdate = true;
+    churchRoofNor.repeat.set(0.32, 0.32);
+  }
+  const roofMat = new THREE.MeshStandardMaterial({
+    map: churchRoofTex,
+    normalMap: churchRoofNor,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    color: 0xc27656,
+    roughness: 0.84,
   });
   const glazedDomeMat = new THREE.MeshStandardMaterial({
-    color: 0xa6482e,
-    roughness: 0.36,
-    metalness: 0.12,
+    map: pbr.terracottaRoof.map,
+    normalMap: pbr.terracottaRoof.normalMap,
+    color: 0xb45c3e,
+    roughness: 0.42,
+    metalness: 0.1,
   });
   const darkRecessMat = new THREE.MeshStandardMaterial({
-    color: 0x22201e,
-    roughness: 0.95,
+    color: 0x1e1c1a,
+    roughness: 0.96,
   });
+
+  // Stone base plinth grounding the church to Plaça de l'Ajuntament
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(22.4, 1.4, 32.2), graniteMat);
+  plinth.position.set(0, 0.7, 0.4);
+  plinth.receiveShadow = true;
+  g.add(plinth);
 
   // Main nave (whitewashed Catalan plaster)
   const nave = new THREE.Mesh(new THREE.BoxGeometry(15.5, 14.5, 31), whitePlasterMat);
@@ -117,6 +138,18 @@ function buildSantCristofol(pbr: PbrLibrary, stainedGlassMat: THREE.MeshStandard
   facadeWall.castShadow = true;
   facadeWall.receiveShadow = true;
   g.add(facadeWall);
+
+  // Baroque pilasters & cornice molding on main facade for real sculptural depth
+  for (const px of [-7.4, -4.2, 4.2, 7.4]) {
+    const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.95, 11.8, 0.45), trimMat);
+    pilaster.position.set(px, 6.2, 16.25);
+    pilaster.castShadow = true;
+    g.add(pilaster);
+  }
+  const facadeCornice = new THREE.Mesh(new THREE.BoxGeometry(21.4, 0.55, 0.75), trimMat);
+  facadeCornice.position.set(0, 11.4, 16.3);
+  facadeCornice.castShadow = true;
+  g.add(facadeCornice);
 
   // Sculpted grey granite portal (portada de pedra de granit gris) + niche + circular oculus
   const portalFrame = new THREE.Mesh(new THREE.BoxGeometry(5.4, 7.2, 0.9), graniteMat);

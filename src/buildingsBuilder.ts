@@ -372,8 +372,8 @@ export function buildArchitecture(
       const set = pbr.facades[style];
       const mat = new THREE.MeshStandardMaterial({
         map: set.map,
-        bumpMap: set.bumpMap,
-        bumpScale: style === 'obraVista' ? 0.34 : 0.24,
+        normalMap: set.normalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
         roughnessMap: set.roughnessMap,
         roughness: 0.9,
         metalness: style === 'modernGray' ? 0.14 : 0.06,

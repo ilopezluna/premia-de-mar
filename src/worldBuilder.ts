@@ -49,9 +49,21 @@ export async function buildWorld(
 
   const groundMat = new THREE.MeshStandardMaterial({
     map: orthoTexture,
-    roughness: 0.9,
-    metalness: 0.04,
+    roughness: 0.92,
+    metalness: 0.03,
   });
+  // Blend subtle high-frequency Poly Haven stone/sand micro-grain over the orthophoto so close-ups never look blurry
+  groundMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uDetailTex = { value: pbr.sand.map };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uDetailTex;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 micro = texture2D(uDetailTex, vMapUv * 160.0).rgb;
+        diffuseColor.rgb *= mix(vec3(1.0), micro * 1.18, 0.24);`,
+      );
+  };
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.position.set(terrain.offsetX, 0, terrain.offsetZ);
   ground.receiveShadow = true;
