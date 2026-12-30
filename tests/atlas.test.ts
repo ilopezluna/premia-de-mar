@@ -6,6 +6,7 @@ import { encodeViewHash, decodeViewHash } from '../src/urlState';
 import { createTerrainSampler } from '../src/terrain';
 import { classifyFromOrthoRgb } from '../src/orthoSampler';
 import { floorsForHeight, windowBaysForLength } from '../src/buildingsBuilder';
+import { buildLidarLandmarks } from '../src/lidarLandmarks';
 import type { StreetEntry, WorldMeta } from '../src/types';
 
 describe('i18n', () => {
@@ -173,5 +174,41 @@ describe('exact Catastro floor and window bay snapping', () => {
     expect(windowBaysForLength(3.5)).toBe(1);
     expect(windowBaysForLength(10.2)).toBe(3);
     expect(windowBaysForLength(20.4)).toBe(6);
+  });
+});
+
+describe('50cm ICGC LiDAR landmark surface builder', () => {
+  it('builds smooth roof geometry, vertical walls, and exclusion indices from a LiDAR grid', () => {
+    const terrain = createTerrainSampler({
+      centerLat: 41.4912,
+      centerLon: 2.3578,
+      south: 41.4822,
+      north: 41.5002,
+      west: 2.3438,
+      east: 2.3718,
+      widthM: 100,
+      heightM: 100,
+      generatedAt: '2026-01-01',
+    });
+    const built = buildLidarLandmarks(
+      {
+        landmarks: [
+          {
+            id: 'test-church',
+            x0: 0,
+            z0: 0,
+            cell: 0.5,
+            cols: 2,
+            rows: 2,
+            h: [150, 160, 155, 220], // 15m..16m roof + 22m spire step
+            exclude: [0],
+          },
+        ],
+      },
+      [{ p: [[0, 0], [1, 0], [1, 1], [0, 1]], h: 15, k: 'civic' }],
+      terrain,
+    );
+    expect(built.excludeIndices.has(0)).toBe(true);
+    expect(built.group.children.length).toBeGreaterThanOrEqual(1);
   });
 });

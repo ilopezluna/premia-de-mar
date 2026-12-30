@@ -8,6 +8,7 @@ export interface Building {
   k: BuildingKind;
   n?: string;
   r?: 'gabled' | 'hipped';
+  wc?: string;
 }
 
 export interface Road {

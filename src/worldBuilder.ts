@@ -1,12 +1,8 @@
 import * as THREE from 'three';
 import type { AtmosphereState } from './atmosphere';
 import { buildArchitecture } from './buildingsBuilder';
-import { buildCentralAxisDetails } from './centralAxis';
-import { buildHeroLandmarks } from './landmarks3d';
-import { createOrthoColorSampler } from './orthoSampler';
-import { loadPbrLibrary } from './pbrTextures';
+import { buildLidarLandmarks, type LidarLandmarksData } from './lidarLandmarks';
 import { createSkyAndSea } from './skyAndSea';
-import { buildStreetsAndLife } from './streetsBuilder';
 import { createTerrainSampler, type TerrainSampler } from './terrain';
 import type { WorldData } from './types';
 
@@ -27,9 +23,14 @@ export async function buildWorld(
 ): Promise<BuiltWorld> {
   const group = new THREE.Group();
   const terrain = createTerrainSampler(world.meta, world.elevation);
-  const [pbr, skyAndSea] = await Promise.all([loadPbrLibrary(), createSkyAndSea()]);
+  const [skyAndSea, lidarData] = await Promise.all([
+    createSkyAndSea(),
+    fetch('./world/landmarks-lidar.json')
+      .then((r) => (r.ok ? (r.json() as Promise<LidarLandmarksData>) : null))
+      .catch(() => null),
+  ]);
 
-  // Real DEM terrain mesh draped with high-res ICGC orthophoto
+  // Real DEM terrain mesh draped with unaltered ICGC aerial orthophoto
   const segX = Math.max(1, (world.elevation?.cols ?? 2) - 1);
   const segZ = Math.max(1, (world.elevation?.rows ?? 2) - 1);
   const groundGeo = new THREE.PlaneGeometry(world.meta.widthM, world.meta.heightM, segX, segZ);
@@ -53,53 +54,33 @@ export async function buildWorld(
     roughness: 0.92,
     metalness: 0.03,
   });
-  // Blend subtle high-frequency Poly Haven stone/sand micro-grain over the orthophoto so close-ups never look blurry
-  groundMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uDetailTex = { value: pbr.sand.map };
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uDetailTex;')
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        vec3 micro = texture2D(uDetailTex, vMapUv * 160.0).rgb;
-        diffuseColor.rgb *= mix(vec3(1.0), micro * 1.18, 0.24);`,
-      );
-  };
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.position.set(terrain.offsetX, 0, terrain.offsetZ);
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Real 360-degree photographic Poly Haven sky + PMREM IBL & animated Mediterranean sea
+  // Real 360-degree photographic Poly Haven sky + PMREM IBL & horizon sea plane
   scene.add(skyAndSea.skyMesh);
   scene.environmentIntensity = 0.42;
   group.add(skyAndSea.seaMesh);
 
-  // 10,637 real Catastro + OSM buildings colored directly from the aligned ICGC orthophoto
-  const orthoSampler = createOrthoColorSampler(world.meta, orthoTexture.image as HTMLImageElement | null);
-  const arch = buildArchitecture(world.buildings, terrain, pbr, orthoSampler);
+  // 50cm real ICGC LiDAR 3D surfaces for iconic landmarks (domes, bell towers, pitched roofs)
+  const lidarBuilt = lidarData ? buildLidarLandmarks(lidarData, world.buildings, terrain) : null;
+  if (lidarBuilt) group.add(lidarBuilt.group);
+
+  // 100% real Catastro INSPIRE + OSM building footprints, PNOA-LiDAR heights, ICGC ortho roofs & OSM finishes
+  const arch = buildArchitecture(
+    world.buildings,
+    terrain,
+    world.meta,
+    orthoTexture,
+    lidarBuilt?.excludeIndices,
+  );
   group.add(arch.group);
 
-  // Custom hero landmarks (Església de Sant Cristòfol, Fàbrica del Gas chimney, Marina boats)
-  const landmarks = buildHeroLandmarks(terrain, pbr, world.piers);
-  group.add(landmarks.group);
-
-  // 3D Streets, sidewalks, beaches, parks, Rodalies R1 railway, streetlamps, parked cars, palms, and moving train
-  const streets = buildStreetsAndLife(
-    world.roads,
-    world.rails,
-    world.trees,
-    world.beaches,
-    world.greens,
-    terrain,
-    pbr,
-  );
-  group.add(streets.roadsGroup);
-  group.add(streets.detailsGroup);
-
-  // Real named OSM shops, glowing pharmacy crosses, awnings, café terraces & bus shelters
-  const centralAxis = buildCentralAxisDetails(world.shops, world.busStops, world.roads, terrain);
-  streets.detailsGroup.add(centralAxis.group);
+  // Empty placeholder group so HUD layers toggle stays compatible without synthetic props
+  const treesGroup = new THREE.Group();
+  group.add(treesGroup);
 
   // Directional Sun with tight camera-following shadow frustum for crisp cast shadows everywhere
   const sunLight = new THREE.DirectionalLight(0xffd2a0, 2.4);
@@ -140,27 +121,11 @@ export async function buildWorld(
     fog.color.setRGB(...atmo.fogColor);
     fog.density = atmo.fogDensity;
 
-    // Warm glowing windows, church stained glass, and streetlamps at dusk / blue hour
-    for (const m of arch.wallMaterials) {
-      m.emissiveIntensity = atmo.windowGlow * 1.35;
-    }
-    landmarks.stainedGlassMat.emissiveIntensity = 0.2 + atmo.windowGlow * 2.2;
-    streets.lampBulbMaterial.emissiveIntensity = 0.15 + atmo.windowGlow * 3.2;
-    centralAxis.pharmacyCrossMat.emissiveIntensity = 0.7 + atmo.windowGlow * 2.8;
-    for (const sm of centralAxis.signMaterials) {
-      sm.emissiveIntensity = 0.08 + atmo.windowGlow * 1.1;
-    }
-
-    // Wet surfaces ("Després de la pluja") reflect the cloudy sky & golden lamps
     const isWet = atmo.groundRoughness < 0.5;
     groundMat.roughness = atmo.groundRoughness;
     groundMat.metalness = isWet ? 0.22 : 0.04;
-    for (const rm of streets.roadMaterials) {
-      rm.roughness = isWet ? 0.16 : 0.86;
-      rm.metalness = isWet ? 0.42 : 0.06;
-    }
     for (const rm of arch.roofMaterials) {
-      rm.roughness = isWet ? 0.34 : 0.85;
+      rm.roughness = isWet ? 0.34 : 0.88;
     }
   }
 
@@ -172,15 +137,13 @@ export async function buildWorld(
     sunLight.position.set(sx + sunDir[0] * 900, focusY + sunDir[1] * 900, sz + sunDir[2] * 900);
 
     skyAndSea.update(elapsed);
-    landmarks.updateBoats(elapsed);
-    streets.updateTraffic(elapsed);
   }
 
   return {
     group,
     ground,
     terrain,
-    treesGroup: streets.detailsGroup,
+    treesGroup,
     applyAtmosphere,
     update,
   };
