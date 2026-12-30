@@ -8,6 +8,12 @@ import { classifyFromOrthoRgb } from '../src/orthoSampler';
 import { floorsForHeight, windowBaysForLength } from '../src/buildingsBuilder';
 import { buildHeroMaquette } from '../src/heroMaquette';
 import { buildLidarLandmarks } from '../src/lidarLandmarks';
+import {
+  parseSimLayers,
+  SIM_MASK_BUILDING,
+  SIM_MASK_ROAD,
+  SIM_MASK_SEA,
+} from '../src/simLayers';
 import type { StreetEntry, WorldMeta } from '../src/types';
 
 describe('i18n', () => {
@@ -230,5 +236,56 @@ describe('hero maquette landmarks', () => {
     const hero = buildHeroMaquette(terrain, new Set([4161, 4163]));
     expect(hero.group.children.length).toBeGreaterThanOrEqual(5);
     expect(() => hero.update(1.5)).not.toThrow();
+  });
+});
+
+describe('5m PNOA-LiDAR simulation layers', () => {
+  it('decodes elevation, vegetation, obstacle flags, and downhill slope cleanly', () => {
+    const cols = 3;
+    const rows = 3;
+    const n = cols * rows;
+    const buf = new ArrayBuffer(n * 4);
+    const mdtDm = new Int16Array(buf, 0, n);
+    const vegM = new Uint8Array(buf, n * 2, n);
+    const mask = new Uint8Array(buf, n * 3, n);
+
+    // North row = 20m, center = 10m, south row = 0m (sloping toward sea at +Z)
+    mdtDm.set([200, 200, 200, 100, 100, 100, 0, 0, 0]);
+    vegM[0] = 14; // 14m pine in NW hill
+    mask[4] = SIM_MASK_BUILDING | SIM_MASK_ROAD;
+    mask[7] = SIM_MASK_SEA;
+
+    const layers = parseSimLayers(
+      {
+        cols,
+        rows,
+        cellWidthM: 5,
+        cellHeightM: 5,
+        offsetX: 0,
+        offsetZ: 0,
+        widthM: 15,
+        heightM: 15,
+        sources: {},
+        stats: { bldgCells: 1, roadCells: 1, vegCells: 1, seaCells: 1 },
+      },
+      buf,
+    );
+
+    const nw = layers.sampleAt(-5, -5);
+    expect(nw.elevationM).toBeCloseTo(20, 5);
+    expect(nw.vegetationM).toBe(14);
+    expect(nw.isBuilding).toBe(false);
+
+    const center = layers.sampleAt(0, 0);
+    expect(center.elevationM).toBeCloseTo(10, 5);
+    expect(center.isBuilding).toBe(true);
+    expect(center.isRoad).toBe(true);
+
+    const south = layers.sampleAt(0, 5);
+    expect(south.isSea).toBe(true);
+
+    const slope = layers.downhillSlopeAt(0, 0);
+    expect(slope.gx).toBeCloseTo(0, 5);
+    expect(slope.gz).toBeGreaterThan(1.5); // downhill toward +Z (sea)
   });
 });

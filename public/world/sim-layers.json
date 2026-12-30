@@ -1,0 +1,22 @@
+{
+  "cols": 820,
+  "rows": 666,
+  "cellWidthM": 4.983,
+  "cellHeightM": 5.014,
+  "offsetX": -25.02,
+  "offsetZ": -144.72,
+  "widthM": 4085.9,
+  "heightM": 3339.6,
+  "sources": {
+    "mdt": "IGN PNOA-LiDAR Elevacion4258_2 (2m MDT)",
+    "vegetation": "IGN PNOA-LiDAR mdsn_v025 (2.5m normalized vegetation height)",
+    "buildings": "Catastro INSPIRE 08171 + OSM",
+    "roads": "OpenStreetMap"
+  },
+  "stats": {
+    "bldgCells": 28000,
+    "roadCells": 40051,
+    "vegCells": 148167,
+    "seaCells": 195660
+  }
+}
