@@ -204,11 +204,11 @@ export function buildHeroMaquette(
     group.add(g);
   }
 
-  // 4. Masia Ribas (historic Catalan masia, exact Catastro yaw 0.49 rad)
+  // 4. Masia Ribas (historic Catalan masia, exact Catastro center (-10.5, -83.5), yaw 0.49 rad)
   {
     const g = new THREE.Group();
-    const gy = terrain.heightAt(-13.5, -85.0);
-    g.position.set(-13.5, gy - 0.8, -85.0);
+    const gy = terrain.heightAt(-10.5, -83.5);
+    g.position.set(-10.5, gy - 0.8, -83.5);
     g.rotation.y = MASIA_YAW;
 
     addBox(g, 16.5, 10.2, 13.5, 0, 5.1, 0, stoneMain);

@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { AtmosphereState } from './atmosphere';
 import { buildArchitecture } from './buildingsBuilder';
 import { buildHeroMaquette } from './heroMaquette';
-import type { LidarLandmarksData } from './lidarLandmarks';
 import { createSkyAndSea } from './skyAndSea';
 import { createTerrainSampler, type TerrainSampler } from './terrain';
 import type { WorldData } from './types';
@@ -24,12 +23,7 @@ export async function buildWorld(
 ): Promise<BuiltWorld> {
   const group = new THREE.Group();
   const terrain = createTerrainSampler(world.meta, world.elevation);
-  const [skyAndSea, lidarData] = await Promise.all([
-    createSkyAndSea(),
-    fetch('./world/landmarks-lidar.json')
-      .then((r) => (r.ok ? (r.json() as Promise<LidarLandmarksData>) : null))
-      .catch(() => null),
-  ]);
+  const skyAndSea = await createSkyAndSea();
 
   // Real DEM terrain mesh draped with unaltered ICGC aerial orthophoto
   const segX = Math.max(1, (world.elevation?.cols ?? 2) - 1);
@@ -65,15 +59,13 @@ export async function buildWorld(
   scene.environmentIntensity = 0.42;
   group.add(skyAndSea.seaMesh);
 
-  // Exclude only the 4 sculpted heritage footprints (keeping Ajuntament as pure Catastro+LiDAR)
-  const excludeIndices = new Set<number>();
-  if (lidarData) {
-    for (const lm of lidarData.landmarks) {
-      if (lm.id !== 'ajuntament') {
-        for (const idx of lm.exclude) excludeIndices.add(idx);
-      }
-    }
-  }
+  // Exact verified Catastro footprint indices for the 4 sculpted heritage landmarks (zero neighbor overlap)
+  const excludeIndices = new Set<number>([
+    4161, 4162, 4163, 4164, 4165, // Església de Sant Cristòfol
+    4046, 4047, 4049, // Can Manent
+    5677, 5678, 5680, 5681, 5682, 5685, 5686, // Masia Ribas
+    1798, 1799, 1800, // Museu de l'Estampació (Fàbrica del Gas)
+  ]);
 
   // Architecturally faithful maquette sculptures for the 5 iconic landmarks
   const hero = buildHeroMaquette(terrain, excludeIndices);

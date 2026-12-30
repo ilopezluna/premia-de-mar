@@ -187,37 +187,57 @@ async function main() {
     }
   }
 
-  // Rasterize all 10,637 real Catastro + OSM building polygons onto bit 0
+  // Rasterize all 10,637 real Catastro + OSM building polygons onto bit 0 (2x2 sub-cell + guaranteed centroid)
   let bldgCells = 0;
+  const markBldgCell = (r, c) => {
+    const idx = r * SIM_COLS + c;
+    // Clear sea bit on real harbor/marina buildings so they act as land barriers, never open sea
+    mask[idx] &= ~2;
+    if ((mask[idx] & 1) === 0) {
+      mask[idx] |= 1; // bit 0 = building barrier
+      bldgCells++;
+    }
+  };
   for (const b of world.buildings) {
     if (!b.p || b.p.length < 3) continue;
     let bMinX = Infinity;
     let bMaxX = -Infinity;
     let bMinZ = Infinity;
     let bMaxZ = -Infinity;
+    let sumX = 0;
+    let sumZ = 0;
     for (const [x, z] of b.p) {
       if (x < bMinX) bMinX = x;
       if (x > bMaxX) bMaxX = x;
       if (z < bMinZ) bMinZ = z;
       if (z > bMaxZ) bMaxZ = z;
+      sumX += x;
+      sumZ += z;
     }
     const c0 = Math.max(0, Math.floor((bMinX - minX) / cellW));
     const c1 = Math.min(SIM_COLS - 1, Math.floor((bMaxX - minX) / cellW));
     const r0 = Math.max(0, Math.floor((bMinZ - minZ) / cellH));
     const r1 = Math.min(SIM_ROWS - 1, Math.floor((bMaxZ - minZ) / cellH));
     for (let r = r0; r <= r1; r++) {
-      const pz = minZ + (r + 0.5) * cellH;
+      const zA = minZ + (r + 0.25) * cellH;
+      const zB = minZ + (r + 0.75) * cellH;
       for (let c = c0; c <= c1; c++) {
-        const px = minX + (c + 0.5) * cellW;
-        if (pointInRing(px, pz, b.p)) {
-          const idx = r * SIM_COLS + c;
-          if ((mask[idx] & 1) === 0) {
-            mask[idx] |= 1; // bit 0 = building barrier
-            bldgCells++;
-          }
+        const xA = minX + (c + 0.25) * cellW;
+        const xB = minX + (c + 0.75) * cellW;
+        if (
+          pointInRing(xA, zA, b.p) ||
+          pointInRing(xB, zA, b.p) ||
+          pointInRing(xA, zB, b.p) ||
+          pointInRing(xB, zB, b.p)
+        ) {
+          markBldgCell(r, c);
         }
       }
     }
+    // Guarantee every building centroid is marked even for sub-2.5m narrow cases de cos
+    const cc = Math.max(0, Math.min(SIM_COLS - 1, Math.floor((sumX / b.p.length - minX) / cellW)));
+    const rc = Math.max(0, Math.min(SIM_ROWS - 1, Math.floor((sumZ / b.p.length - minZ) / cellH)));
+    markBldgCell(rc, cc);
   }
 
   // Rasterize all 1,517 real OSM roads onto bit 2 (impervious street / firebreak)
