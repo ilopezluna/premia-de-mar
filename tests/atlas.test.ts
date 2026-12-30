@@ -35,6 +35,9 @@ describe('places & search', () => {
 
     const street = searchLocations('lluis companys', sampleStreets);
     expect(street.some((r) => r.name === 'Gran Via de Lluís Companys')).toBe(true);
+
+    const shopHit = searchLocations('condis', sampleStreets, 8, [{ name: '', x: 0, z: 0, n: 'Condis', c: 'market' } as never]);
+    expect(shopHit.some((r) => r.name === 'Condis' && r.kind === 'shop')).toBe(true);
   });
 
   it('finds the nearest landmark or street for a world position', () => {

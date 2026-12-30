@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AtmosphereState } from './atmosphere';
 import { buildArchitecture } from './buildingsBuilder';
+import { buildCentralAxisDetails } from './centralAxis';
 import { buildHeroLandmarks } from './landmarks3d';
 import { createOrthoColorSampler } from './orthoSampler';
 import { loadPbrLibrary } from './pbrTextures';
@@ -96,6 +97,10 @@ export async function buildWorld(
   group.add(streets.roadsGroup);
   group.add(streets.detailsGroup);
 
+  // Real named OSM shops, glowing pharmacy crosses, awnings, café terraces & bus shelters
+  const centralAxis = buildCentralAxisDetails(world.shops, world.busStops, world.roads, terrain);
+  streets.detailsGroup.add(centralAxis.group);
+
   // Directional Sun with tight camera-following shadow frustum for crisp cast shadows everywhere
   const sunLight = new THREE.DirectionalLight(0xffd2a0, 2.4);
   sunLight.castShadow = true;
@@ -141,6 +146,10 @@ export async function buildWorld(
     }
     landmarks.stainedGlassMat.emissiveIntensity = 0.2 + atmo.windowGlow * 2.2;
     streets.lampBulbMaterial.emissiveIntensity = 0.15 + atmo.windowGlow * 3.2;
+    centralAxis.pharmacyCrossMat.emissiveIntensity = 0.7 + atmo.windowGlow * 2.8;
+    for (const sm of centralAxis.signMaterials) {
+      sm.emissiveIntensity = 0.08 + atmo.windowGlow * 1.1;
+    }
 
     // Wet surfaces ("Després de la pluja") reflect the cloudy sky & golden lamps
     const isWet = atmo.groundRoughness < 0.5;

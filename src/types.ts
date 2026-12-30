@@ -40,6 +40,19 @@ export interface WorldMeta {
   generatedAt: string;
 }
 
+export interface ShopEntry {
+  x: number;
+  z: number;
+  n: string;
+  c: 'pharmacy' | 'bakery' | 'cafe' | 'market' | 'bank' | 'shop';
+}
+
+export interface BusStopEntry {
+  x: number;
+  z: number;
+  n: string;
+}
+
 export interface WorldData {
   meta: WorldMeta;
   elevation?: ElevationGrid;
@@ -51,6 +64,8 @@ export interface WorldData {
   beaches: [number, number][][];
   trees: [number, number][];
   streets: StreetEntry[];
+  shops?: ShopEntry[];
+  busStops?: BusStopEntry[];
 }
 
 export interface Landmark {

@@ -1,4 +1,4 @@
-import type { Landmark, StreetEntry } from './types';
+import type { Landmark, ShopEntry, StreetEntry } from './types';
 
 // Exact local-meter coordinates verified directly against OSM building/street centroids in premia.json
 // (origin: lat 41.4912, lon 2.3578; +X East, +Z South)
@@ -180,13 +180,18 @@ function normalize(str: string): string {
 export interface SearchHit {
   id: string;
   name: string;
-  kind: 'landmark' | 'street';
+  kind: 'landmark' | 'street' | 'shop';
   landmark?: Landmark;
   x: number;
   z: number;
 }
 
-export function searchLocations(query: string, streets: StreetEntry[], limit = 8): SearchHit[] {
+export function searchLocations(
+  query: string,
+  streets: StreetEntry[],
+  limit = 8,
+  shops: ShopEntry[] = [],
+): SearchHit[] {
   const q = normalize(query);
   if (!q) return [];
 
@@ -195,6 +200,13 @@ export function searchLocations(query: string, streets: StreetEntry[], limit = 8
   for (const lm of LANDMARKS) {
     if (normalize(lm.name).includes(q)) {
       hits.push({ id: lm.id, name: lm.name, kind: 'landmark', landmark: lm, x: lm.x, z: lm.z });
+    }
+  }
+
+  for (const sh of shops) {
+    if (hits.length >= limit) break;
+    if (normalize(sh.n).includes(q)) {
+      hits.push({ id: `sh:${sh.n}`, name: sh.n, kind: 'shop', x: sh.x, z: sh.z });
     }
   }
 

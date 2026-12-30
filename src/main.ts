@@ -351,7 +351,7 @@ async function init() {
   function updateSearch() {
     const q = searchInput.value;
     searchClear.classList.toggle('hidden', q.length === 0);
-    const hits = searchLocations(q, worldData.streets);
+    const hits = searchLocations(q, worldData.streets, 8, worldData.shops);
     if (hits.length === 0) {
       searchResults.classList.add('hidden');
       return;
@@ -361,14 +361,18 @@ async function init() {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
-      const kindLabel = hit.landmark ? hit.landmark.category[lang] : t(lang, 'kind.street');
+      const kindLabel = hit.landmark
+        ? hit.landmark.category[lang]
+        : hit.kind === 'shop'
+          ? 'Comerç'
+          : t(lang, 'kind.street');
       btn.innerHTML = `<span>${hit.name}</span><span class="hit-kind">${kindLabel}</span>`;
       btn.addEventListener('click', () => {
         searchResults.classList.add('hidden');
         searchInput.blur();
         if (controller.mode === 'flyover') setActiveMode('explore');
         if (hit.landmark) controller.flyToLandmark(hit.landmark);
-        else controller.flyToPoint(hit.x, hit.z, 130);
+        else controller.flyToPoint(hit.x, hit.z, hit.kind === 'shop' ? 65 : 130);
       });
       li.appendChild(btn);
       searchResults.appendChild(li);
