@@ -357,6 +357,69 @@ export function buildStreetsAndLife(
   const promMesh = finalizeRibbon(promB, pedMat);
   if (promMesh) roadsGroup.add(promMesh);
 
+  // Riera de Premià: wide Catalan rambla/riera (~22m total) with sandy central promenade, wide stone sidewalks,
+  // double rows of plane trees (plàtans) and streetlamps from the coast/N-II up to Gran Via
+  const RIERA_AXIS: [number, number][] = [
+    [-229.4, 350.4],
+    [-243.0, 313.4],
+    [-256.5, 274.8],
+    [-267.3, 240.6],
+    [-289.2, 178.8],
+    [-297.9, 150.1],
+    [-316.2, 86.8],
+    [-333.8, 35.2],
+    [-348.6, -22.4],
+  ];
+  const rieraCenterB = makeRibbon();
+  const rieraSideB = makeRibbon();
+  for (let i = 0; i < RIERA_AXIS.length - 1; i++) {
+    const [x1, z1] = RIERA_AXIS[i];
+    const [x2, z2] = RIERA_AXIS[i + 1];
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 1) continue;
+    const nx = dz / len;
+    const nz = -dx / len;
+    const y1 = terrain.heightAt(x1, z1);
+    const y2 = terrain.heightAt(x2, z2);
+
+    // Central sandy/sauló riera promenade (12m wide) + flanking paved sidewalks (4.5m each side)
+    addRibbonSegment(rieraCenterB, x1, y1 + 0.34, z1, x2, y2 + 0.34, z2, nx, nz, -6, 6, 0, 2, 10);
+    addRibbonSegment(rieraSideB, x1, y1 + 0.42, z1, x2, y2 + 0.42, z2, nx, nz, -10.5, -6, 0, 1, 6);
+    addRibbonSegment(rieraSideB, x1, y1 + 0.42, z1, x2, y2 + 0.42, z2, nx, nz, 6, 10.5, 0, 1, 6);
+
+    const treeCount = Math.max(1, Math.floor(len / 16));
+    for (let k = 1; k <= treeCount; k++) {
+      const t = k / (treeCount + 1);
+      const px = x1 + dx * t;
+      const pz = z1 + dz * t;
+      for (const side of [-1, 1]) {
+        const tx = px + nx * side * 7.2;
+        const tz = pz + nz * side * 7.2;
+        const ty = terrain.heightAt(tx, tz);
+        streetTrees.push({ x: tx, y: ty, z: tz, palm: false });
+        if (k % 2 === 0 && lampSpots.length < 560) {
+          lampSpots.push({ x: px + nx * side * 6.2, y: ty, z: pz + nz * side * 6.2 });
+        }
+      }
+    }
+  }
+  const rieraSauloMat = new THREE.MeshStandardMaterial({
+    map: pbr.sand.map,
+    normalMap: pbr.sand.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    color: 0xe6dcc8,
+    roughness: 0.92,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    side: THREE.DoubleSide,
+  });
+  const rieraCenterMesh = finalizeRibbon(rieraCenterB, rieraSauloMat);
+  if (rieraCenterMesh) roadsGroup.add(rieraCenterMesh);
+  const rieraSideMesh = finalizeRibbon(rieraSideB, pedMat);
+  if (rieraSideMesh) roadsGroup.add(rieraSideMesh);
+
   if (umbrellaSpots.length > 0) {
     const poleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 5);
     const poleMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.6 });

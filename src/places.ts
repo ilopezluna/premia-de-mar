@@ -95,6 +95,16 @@ export const LANDMARKS: Landmark[] = [
     [-105, 65, 135],
     false,
   ),
+  // Riera de Premià (iconic tree-lined central rambla)
+  makeLandmark(
+    'riera-premia',
+    'Riera de Premià',
+    -293.4,
+    165.1,
+    { ca: 'Rambla i passeig', es: 'Rambla y paseo', en: 'Boulevard' },
+    [-115, 58, 130],
+    true,
+  ),
   // Gran Via de Lluís Companys
   makeLandmark(
     'gran-via',
