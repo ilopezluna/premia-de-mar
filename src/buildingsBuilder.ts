@@ -163,6 +163,7 @@ export function buildArchitecture(
     modernGray: makeBucket(),
     industrial: makeBucket(),
   };
+  const groundFloorBucket = makeBucket();
   const partyWallBucket = makeBucket();
   const pitchedRoofBucket = makeBucket();
   const flatRoofBucket = makeBucket();
@@ -271,21 +272,54 @@ export function buildArchitecture(
           cBot,
           cBot,
         );
-        // Above-ground windowed facade with exact floor & bay snapping
+        // Above-ground windowed facade: separate commercial ground floor (never repeats upstairs!) + upper floors
         const uSpan = windowBaysForLength(len) * 0.25;
-        pushQuad(
-          bucket,
-          [x1, baseElev, z1],
-          [x2, baseElev, z2],
-          [x2, roofY, z2],
-          [x1, roofY, z1],
-          [nx, 0, nz],
-          uSpan,
-          0,
-          vTop,
-          cBot,
-          cTop,
-        );
+        const hasCommercialGround = floors >= 2 && style !== 'industrial' && len >= 4.2 && height >= 6.5;
+
+        if (hasCommercialGround) {
+          const gfTopY = baseElev + 3.4;
+          const upperVTop = Math.max(1, floors - 1) * 0.25;
+          pushQuad(
+            groundFloorBucket,
+            [x1, baseElev, z1],
+            [x2, baseElev, z2],
+            [x2, gfTopY, z2],
+            [x1, gfTopY, z1],
+            [nx, 0, nz],
+            uSpan,
+            0,
+            1,
+            cBot,
+            cTop,
+          );
+          pushQuad(
+            bucket,
+            [x1, gfTopY, z1],
+            [x2, gfTopY, z2],
+            [x2, roofY, z2],
+            [x1, roofY, z1],
+            [nx, 0, nz],
+            uSpan,
+            0,
+            upperVTop,
+            cTop,
+            cTop,
+          );
+        } else {
+          pushQuad(
+            bucket,
+            [x1, baseElev, z1],
+            [x2, baseElev, z2],
+            [x2, roofY, z2],
+            [x1, roofY, z1],
+            [nx, 0, nz],
+            uSpan,
+            0,
+            vTop,
+            cBot,
+            cTop,
+          );
+        }
         // Clean blind parapet rim above roofY (never cuts a half-window at the top!)
         if (parapetH > 0) {
           pushQuad(
@@ -386,6 +420,23 @@ export function buildArchitecture(
       group.add(finalizeBucket(bucket, mat));
     },
   );
+
+  if (groundFloorBucket.pos.length > 0) {
+    const gfMat = new THREE.MeshStandardMaterial({
+      map: pbr.groundFloor.map,
+      normalMap: pbr.groundFloor.normalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: pbr.groundFloor.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.08,
+      emissiveMap: pbr.groundFloor.emissiveMap,
+      emissive: new THREE.Color(0xffcd78),
+      emissiveIntensity: 0.2,
+      vertexColors: true,
+    });
+    wallMaterials.push(gfMat);
+    group.add(finalizeBucket(groundFloorBucket, gfMat));
+  }
 
   if (partyWallBucket.pos.length > 0) {
     const partyMat = new THREE.MeshStandardMaterial({

@@ -140,21 +140,28 @@ async function init() {
   const flyoverBar = document.getElementById('flyover-bar')!;
   const flyoverStopName = document.getElementById('flyover-stop-name')!;
 
-  function snapToStreet(x: number, z: number): [number, number] {
+  function snapToStreet(x: number, z: number): [number, number, number] {
     let bestX = x;
     let bestZ = z;
+    let bestYaw = 0;
     let bestD2 = Infinity;
     for (const road of worldData.roads) {
-      for (const [rx, rz] of road.p) {
+      for (let i = 0; i < road.p.length; i++) {
+        const [rx, rz] = road.p[i];
         const d2 = (rx - x) * (rx - x) + (rz - z) * (rz - z);
         if (d2 < bestD2) {
           bestD2 = d2;
           bestX = rx;
           bestZ = rz;
+          const next = road.p[Math.min(road.p.length - 1, i + 1)];
+          const prev = road.p[Math.max(0, i - 1)];
+          const dx = next[0] - prev[0];
+          const dz = next[1] - prev[1];
+          if (Math.hypot(dx, dz) > 0.1) bestYaw = Math.atan2(-dx, -dz);
         }
       }
     }
-    return [bestX, bestZ];
+    return [bestX, bestZ, bestYaw];
   }
 
   const controller = new CameraController(

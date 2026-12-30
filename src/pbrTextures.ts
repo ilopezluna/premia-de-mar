@@ -25,6 +25,7 @@ export interface SurfacePbrSet {
 
 export interface PbrLibrary {
   facades: Record<FacadeStyle, FacadePbrSet>;
+  groundFloor: FacadePbrSet;
   partyWall: SurfacePbrSet;
   terracottaRoof: SurfacePbrSet;
   flatRoof: SurfacePbrSet;
@@ -337,6 +338,149 @@ function createFacadeSet(
   };
 }
 
+// Dedicated 1-story Catalan ground-floor strip (shopfronts, awnings, wooden portals, metal shutters)
+// Never repeats vertically on upper floors!
+function createGroundFloorSet(plasterImg: HTMLImageElement | null): FacadePbrSet {
+  const W = 512;
+  const H = 256;
+  const cCol = document.createElement('canvas');
+  cCol.width = W;
+  cCol.height = H;
+  const ctx = cCol.getContext('2d')!;
+
+  const cBump = document.createElement('canvas');
+  cBump.width = W;
+  cBump.height = H;
+  const bctx = cBump.getContext('2d')!;
+
+  const cRough = document.createElement('canvas');
+  cRough.width = W;
+  cRough.height = H;
+  const rctx = cRough.getContext('2d')!;
+
+  const cEm = document.createElement('canvas');
+  cEm.width = W;
+  cEm.height = H;
+  const ectx = cEm.getContext('2d')!;
+
+  // Stone/granite ground-floor surround over real Poly Haven plaster
+  if (plasterImg) {
+    ctx.drawImage(plasterImg, 0, 0, W, H);
+    ctx.fillStyle = 'rgba(222, 214, 202, 0.72)';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#d6cfc4';
+    ctx.fillRect(0, 0, W, H);
+  }
+  bctx.fillStyle = '#888888';
+  bctx.fillRect(0, 0, W, H);
+  rctx.fillStyle = '#d8d8d8';
+  rctx.fillRect(0, 0, W, H);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  // Dark granite street plinth at bottom + top mezzanine cornice
+  ctx.fillStyle = '#8d877e';
+  ctx.fillRect(0, H - 18, W, 18);
+  ctx.fillStyle = 'rgba(40,34,28,0.22)';
+  ctx.fillRect(0, 0, W, 8);
+  bctx.fillStyle = '#d8d8d8';
+  bctx.fillRect(0, 0, W, 8);
+
+  const bays = 4;
+  const bw = W / bays;
+
+  for (let b = 0; b < bays; b++) {
+    const x0 = b * bw;
+
+    if (b === 1) {
+      // Residential Catalan building entrance portal (porteria) with wood/glass door + brass intercom
+      const dx = x0 + 26;
+      const dy = 48;
+      const dw = bw - 52;
+      const dh = H - 48;
+      ctx.fillStyle = '#6f6a62';
+      ctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 8);
+      ctx.fillStyle = '#4e3524';
+      ctx.fillRect(dx, dy, dw, dh);
+      ctx.fillStyle = '#2c3a44';
+      ctx.fillRect(dx + 10, dy + 14, dw - 20, dh * 0.52);
+      ctx.fillStyle = '#c8a96e'; // brass intercom panel
+      ctx.fillRect(dx + dw + 12, dy + 72, 10, 26);
+      bctx.fillStyle = '#303030';
+      bctx.fillRect(dx, dy, dw, dh);
+      rctx.fillStyle = '#222222';
+      rctx.fillRect(dx + 10, dy + 14, dw - 20, dh * 0.52);
+      ectx.fillStyle = '#ffdfa0';
+      ectx.fillRect(dx + 12, dy + 18, dw - 24, dh * 0.45);
+      continue;
+    }
+
+    if (b === 3) {
+      // Authentic corrugated metal rolling shutter (persiana metàl·lica) on closed shopfront
+      const sx = x0 + 12;
+      const sy = 44;
+      const sw = bw - 24;
+      const sh = H - 44;
+      ctx.fillStyle = '#9aa0a6';
+      ctx.fillRect(sx, sy, sw, sh);
+      for (let y = sy; y < H; y += 7) {
+        ctx.fillStyle = 'rgba(30,36,42,0.28)';
+        ctx.fillRect(sx, y, sw, 2);
+        bctx.fillStyle = y % 14 === 0 ? '#b8b8b8' : '#585858';
+        bctx.fillRect(sx, y, sw, 3);
+      }
+      rctx.fillStyle = '#888888';
+      rctx.fillRect(sx, sy, sw, sh);
+      continue;
+    }
+
+    // Bays 0 & 2: Lit Catalan neighborhood storefronts (fleca / cafè / comerç) with striped awnings
+    const sx = x0 + 10;
+    const sy = 56;
+    const sw = bw - 20;
+    const sh = H - 58;
+
+    // Shop signboard fascia above awning
+    ctx.fillStyle = b === 0 ? '#27473a' : '#73382c';
+    ctx.fillRect(sx - 2, 16, sw + 4, 24);
+    ctx.fillStyle = 'rgba(248, 244, 234, 0.78)';
+    ctx.fillRect(sx + 16, 25, sw - 32, 6);
+
+    // Glass vitrine with warm lit interior shelves
+    const grad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+    grad.addColorStop(0, '#3a4a55');
+    grad.addColorStop(0.55, '#25313a');
+    grad.addColorStop(1, '#1a2228');
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx, sy, sw, sh);
+    // Mullions & door frame
+    ctx.fillStyle = '#333940';
+    ctx.fillRect(sx + sw * 0.62, sy, 4, sh);
+    ctx.fillRect(sx, sy + sh * 0.78, sw, 4);
+
+    // Striped Catalan canvas awning
+    drawStripedAwning(ctx, bctx, sx - 4, 40, sw + 8, 22, b === 0 ? '#2d5c47' : '#9c4330', '#f2ede3');
+
+    bctx.fillStyle = '#242424';
+    bctx.fillRect(sx, sy + 6, sw, sh - 6);
+    rctx.fillStyle = '#181818';
+    rctx.fillRect(sx, sy + 6, sw, sh - 6);
+
+    // Cozy warm glowing shopfront interior at sunset & blue hour
+    ectx.fillStyle = b === 0 ? '#ffd78a' : '#ffc974';
+    ectx.fillRect(sx + 4, sy + 14, sw - 8, sh - 20);
+  }
+
+  return {
+    map: toTex(cCol, true),
+    normalMap: heightCanvasToNormalTex(cBump, 2.8),
+    bumpMap: toTex(cBump, false),
+    roughnessMap: toTex(cRough, false),
+    emissiveMap: toTex(cEm, true),
+  };
+}
+
 // Botanical alpha-tested leaf cluster texture for soft, photographic Mediterranean trees
 function createFoliageTexture(): THREE.CanvasTexture {
   const S = 256;
@@ -572,6 +716,7 @@ export async function loadPbrLibrary(): Promise<PbrLibrary> {
       modernGray: createFacadeSet('modernGray', plasterImg),
       industrial: createFacadeSet('industrial', plasterImg),
     },
+    groundFloor: createGroundFloorSet(plasterImg),
     partyWall,
     terracottaRoof: {
       map: terraDiff ?? flatRoof.map,

@@ -92,6 +92,8 @@ export function buildStreetsAndLife(
   const lampSpots: { x: number; y: number; z: number }[] = [];
   const carSpots: { x: number; y: number; z: number; angle: number; color: number }[] = [];
   const streetTrees: { x: number; y: number; z: number; palm: boolean }[] = [];
+  const benchSpots: { x: number; y: number; z: number; angle: number }[] = [];
+  const crosswalkSpots: { x: number; y: number; z: number; angle: number; width: number }[] = [];
 
   const CAR_COLORS = [0xe8ecef, 0x2b333b, 0x8f9aa3, 0x223c58, 0x8a3430, 0x454c54, 0xd4cfc4];
 
@@ -153,6 +155,10 @@ export function buildStreetsAndLife(
             angle: side > 0 ? angle : angle + Math.PI,
             color: CAR_COLORS[colIdx],
           });
+        }
+
+        if (road.t === 'major' && crosswalkSpots.length < 45 && hash(px * 0.3, pz * 0.3) > 0.72) {
+          crosswalkSpots.push({ x: px, y: py + 0.38, z: pz, angle, width: road.w * 0.88 });
         }
 
         if (road.t === 'major' && streetTrees.length < 220 && hash(px * 0.5, pz * 0.5) > 0.52) {
@@ -390,6 +396,7 @@ export function buildStreetsAndLife(
     addRibbonSegment(rieraSideB, x1, y1 + 0.42, z1, x2, y2 + 0.42, z2, nx, nz, 6, 10.5, 0, 1, 6);
 
     const treeCount = Math.max(1, Math.floor(len / 16));
+    const rieraAngle = Math.atan2(dx, dz);
     for (let k = 1; k <= treeCount; k++) {
       const t = k / (treeCount + 1);
       const px = x1 + dx * t;
@@ -401,6 +408,14 @@ export function buildStreetsAndLife(
         streetTrees.push({ x: tx, y: ty, z: tz, palm: false });
         if (k % 2 === 0 && lampSpots.length < 560) {
           lampSpots.push({ x: px + nx * side * 6.2, y: ty, z: pz + nz * side * 6.2 });
+        }
+        if (k % 2 === 1 && benchSpots.length < 90) {
+          benchSpots.push({
+            x: px + nx * side * 5.6,
+            y: ty + 0.36,
+            z: pz + nz * side * 5.6,
+            angle: rieraAngle + (side > 0 ? Math.PI / 2 : -Math.PI / 2),
+          });
         }
       }
     }
@@ -444,6 +459,117 @@ export function buildStreetsAndLife(
     });
     detailsGroup.add(poles, tops);
   }
+
+  // White zebra crosswalks (passos de vianants) on major roads
+  if (crosswalkSpots.length > 0) {
+    const stripeGeo = new THREE.PlaneGeometry(0.55, 3.2);
+    stripeGeo.rotateX(-Math.PI / 2);
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: 0xecece6,
+      roughness: 0.85,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+    });
+    const stripesPerWalk = 6;
+    const stripes = new THREE.InstancedMesh(stripeGeo, stripeMat, crosswalkSpots.length * stripesPerWalk);
+    const dummy = new THREE.Object3D();
+    crosswalkSpots.forEach((cw, idx) => {
+      const cosA = Math.cos(cw.angle);
+      const sinA = Math.sin(cw.angle);
+      for (let s = 0; s < stripesPerWalk; s++) {
+        const off = ((s / (stripesPerWalk - 1)) - 0.5) * (cw.width - 1.2);
+        dummy.position.set(cw.x + cosA * off, cw.y, cw.z - sinA * off);
+        dummy.rotation.set(0, cw.angle, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        stripes.setMatrixAt(idx * stripesPerWalk + s, dummy.matrix);
+      }
+    });
+    roadsGroup.add(stripes);
+  }
+
+  // Catalan street benches (bancs) along Riera de Premià & central plazas
+  const plazaCenters: [number, number][] = [
+    [-80.1, 173.1], // Plaça de l'Ajuntament
+    [28.8, -126.8], // Plaça dels Països Catalans
+  ];
+  for (const [px, pz] of plazaCenters) {
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 + 0.3;
+      const bx = px + Math.cos(a) * 14;
+      const bz = pz + Math.sin(a) * 14;
+      benchSpots.push({ x: bx, y: terrain.heightAt(bx, bz) + 0.3, z: bz, angle: -a });
+    }
+  }
+  if (benchSpots.length > 0) {
+    const seatGeo = new THREE.BoxGeometry(1.9, 0.14, 0.55);
+    const backGeo = new THREE.BoxGeometry(1.9, 0.42, 0.1);
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a6142, roughness: 0.88 });
+    const seats = new THREE.InstancedMesh(seatGeo, woodMat, benchSpots.length);
+    const backs = new THREE.InstancedMesh(backGeo, woodMat, benchSpots.length);
+    seats.castShadow = true;
+    const dummy = new THREE.Object3D();
+    benchSpots.forEach((b, i) => {
+      dummy.position.set(b.x, b.y + 0.46, b.z);
+      dummy.rotation.set(0, b.angle, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      seats.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(b.x - Math.sin(b.angle) * 0.24, b.y + 0.72, b.z - Math.cos(b.angle) * 0.24);
+      dummy.updateMatrix();
+      backs.setMatrixAt(i, dummy.matrix);
+    });
+    detailsGroup.add(seats, backs);
+  }
+
+  // Outdoor Catalan café terraces (terrasses with tables & cream parasols) in Plaça de l'Ajuntament, Riera & Països Catalans
+  const cafeZones: [number, number][] = [
+    [-72, 184],
+    [-88, 188],
+    [-286, 174],
+    [-308, 112],
+    [22, -120],
+    [36, -134],
+  ];
+  const tableGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.08, 10);
+  const legGeo = new THREE.CylinderGeometry(0.06, 0.18, 0.75, 6);
+  const canopyGeo = new THREE.ConeGeometry(1.45, 0.45, 8);
+  const tableMat = new THREE.MeshStandardMaterial({ color: 0xeae6de, roughness: 0.6 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x2f353b, roughness: 0.5, metalness: 0.6 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xf0eadc, roughness: 0.85 });
+
+  const totalTables = cafeZones.length * 4;
+  const tables = new THREE.InstancedMesh(tableGeo, tableMat, totalTables);
+  const legs = new THREE.InstancedMesh(legGeo, ironMat, totalTables);
+  const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, totalTables);
+  canopies.castShadow = true;
+  const tDummy = new THREE.Object3D();
+  let tIdx = 0;
+  for (const [cx, cz] of cafeZones) {
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        const tx = cx + (c - 0.5) * 3.4;
+        const tz = cz + (r - 0.5) * 3.4;
+        const ty = terrain.heightAt(tx, tz) + 0.32;
+        tDummy.position.set(tx, ty + 0.76, tz);
+        tDummy.rotation.set(0, 0, 0);
+        tDummy.scale.setScalar(1);
+        tDummy.updateMatrix();
+        tables.setMatrixAt(tIdx, tDummy.matrix);
+
+        tDummy.position.set(tx, ty + 0.38, tz);
+        tDummy.updateMatrix();
+        legs.setMatrixAt(tIdx, tDummy.matrix);
+
+        tDummy.position.set(tx, ty + 2.35, tz);
+        tDummy.updateMatrix();
+        canopies.setMatrixAt(tIdx, tDummy.matrix);
+        tIdx++;
+      }
+    }
+  }
+  detailsGroup.add(tables, legs, canopies);
 
   buildFlatPolygons(
     beaches,

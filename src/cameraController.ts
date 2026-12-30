@@ -27,14 +27,14 @@ export class CameraController {
   private lastPointer = { x: 0, y: 0 };
   private onFlyoverStop?: (lm: Landmark) => void;
   private heightAt: (x: number, z: number) => number;
-  private snapToStreet: (x: number, z: number) => [number, number];
+  private snapToStreet: (x: number, z: number) => [number, number, number];
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
     readonly domElement: HTMLElement,
     onFlyoverStop?: (lm: Landmark) => void,
     heightAt: (x: number, z: number) => number = () => 0,
-    snapToStreet: (x: number, z: number) => [number, number] = (x, z) => [x, z],
+    snapToStreet: (x: number, z: number) => [number, number, number] = (x, z) => [x, z, 0],
   ) {
     this.onFlyoverStop = onFlyoverStop;
     this.heightAt = heightAt;
@@ -82,12 +82,10 @@ export class CameraController {
 
     if (mode === 'walk') {
       this.controls.enabled = false;
-      const dir = new THREE.Vector3();
-      this.camera.getWorldDirection(dir);
-      this.walkYaw = Math.atan2(-dir.x, -dir.z);
-      this.walkPitch = 0;
-      const [sx, sz] = this.snapToStreet(this.controls.target.x, this.controls.target.z);
-      this.camera.position.set(sx, this.heightAt(sx, sz) + 2.1, sz);
+      const [sx, sz, streetYaw] = this.snapToStreet(this.controls.target.x, this.controls.target.z);
+      this.walkYaw = streetYaw;
+      this.walkPitch = 0.04;
+      this.camera.position.set(sx, this.heightAt(sx, sz) + 1.85, sz);
     } else if (mode === 'flyover') {
       this.controls.enabled = false;
       this.flyoverPaused = false;
