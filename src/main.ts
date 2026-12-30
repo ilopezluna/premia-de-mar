@@ -578,7 +578,10 @@ async function init() {
     }
 
     controller.update(dt);
-    built.update(elapsed);
+    const fx = controller.mode === 'walk' ? camera.position.x : controller.controls.target.x;
+    const fy = controller.mode === 'walk' ? camera.position.y : controller.controls.target.y;
+    const fz = controller.mode === 'walk' ? camera.position.z : controller.controls.target.z;
+    built.update(elapsed, fx, fy, fz);
     composer.render();
 
     const heading = controller.getHeadingRadians();

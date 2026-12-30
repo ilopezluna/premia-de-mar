@@ -15,7 +15,7 @@ export interface BuiltWorld {
   terrain: TerrainSampler;
   treesGroup: THREE.Group;
   applyAtmosphere: (atmo: AtmosphereState) => void;
-  update: (elapsed: number) => void;
+  update: (elapsed: number, focusX: number, focusY: number, focusZ: number) => void;
 }
 
 export async function buildWorld(
@@ -71,7 +71,7 @@ export async function buildWorld(
 
   // Real 360-degree photographic Poly Haven sky + PMREM IBL & animated Mediterranean sea
   scene.add(skyAndSea.skyMesh);
-  scene.environmentIntensity = 0.72;
+  scene.environmentIntensity = 0.42;
   group.add(skyAndSea.seaMesh);
 
   // 10,637 real Catastro + OSM buildings colored directly from the aligned ICGC orthophoto
@@ -96,38 +96,39 @@ export async function buildWorld(
   group.add(streets.roadsGroup);
   group.add(streets.detailsGroup);
 
-  // Directional Sun + Hemisphere Fill + Atmospheric Fog
-  const sunLight = new THREE.DirectionalLight(0xffd2a0, 1.8);
+  // Directional Sun with tight camera-following shadow frustum for crisp cast shadows everywhere
+  const sunLight = new THREE.DirectionalLight(0xffd2a0, 2.4);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.radius = 3;
-  sunLight.shadow.camera.near = 50;
-  sunLight.shadow.camera.far = 3600;
-  const d = 1200;
+  sunLight.shadow.camera.near = 100;
+  sunLight.shadow.camera.far = 2100;
+  const d = 420;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
   sunLight.shadow.camera.bottom = -d;
-  sunLight.shadow.bias = -0.00045;
-  sunLight.shadow.normalBias = 0.06;
+  sunLight.shadow.bias = -0.0003;
+  sunLight.shadow.normalBias = 0.035;
   scene.add(sunLight);
+  scene.add(sunLight.target);
 
-  const hemiLight = new THREE.HemisphereLight(0xb8c8dc, 0x4d4338, 0.72);
+  const hemiLight = new THREE.HemisphereLight(0xb8c8dc, 0x4d4338, 0.38);
   scene.add(hemiLight);
 
   const fog = new THREE.FogExp2(0xd8b899, 0.0003);
   scene.fog = fog;
   scene.add(group);
 
+  let sunDir: [number, number, number] = [0.5, 0.35, 0.5];
+
   function applyAtmosphere(atmo: AtmosphereState) {
-    const [sx, sy, sz] = atmo.sunDirection;
-    sunLight.position.set(sx * 1200, sy * 1200, sz * 1200);
+    sunDir = atmo.sunDirection;
     sunLight.color.setRGB(...atmo.sunColor);
-    sunLight.intensity = atmo.sunIntensity;
+    sunLight.intensity = atmo.sunIntensity * 1.48;
 
     hemiLight.color.setRGB(...atmo.hemiSky);
     hemiLight.groundColor.setRGB(...atmo.hemiGround);
-    hemiLight.intensity = atmo.hemiIntensity;
+    hemiLight.intensity = atmo.hemiIntensity * 0.48;
 
     skyAndSea.applyAtmosphere(atmo, renderer, scene);
 
@@ -154,7 +155,13 @@ export async function buildWorld(
     }
   }
 
-  function update(elapsed: number) {
+  function update(elapsed: number, focusX: number, focusY: number, focusZ: number) {
+    // Keep shadow frustum centered on the active view (snapped to 4m grid to avoid shadow shimmer)
+    const sx = Math.round(focusX / 4) * 4;
+    const sz = Math.round(focusZ / 4) * 4;
+    sunLight.target.position.set(sx, focusY, sz);
+    sunLight.position.set(sx + sunDir[0] * 900, focusY + sunDir[1] * 900, sz + sunDir[2] * 900);
+
     skyAndSea.update(elapsed);
     landmarks.updateBoats(elapsed);
     streets.updateTraffic(elapsed);
