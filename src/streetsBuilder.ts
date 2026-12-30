@@ -94,6 +94,29 @@ export function buildStreetsAndLife(
   const streetTrees: { x: number; y: number; z: number; palm: boolean }[] = [];
   const benchSpots: { x: number; y: number; z: number; angle: number }[] = [];
   const crosswalkSpots: { x: number; y: number; z: number; angle: number; width: number }[] = [];
+  const propGrid = new Map<string, [number, number][]>();
+
+  function claimPropSpot(x: number, z: number, minDist = 5.5): boolean {
+    const gx = Math.floor(x / 8);
+    const gz = Math.floor(z / 8);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = propGrid.get(`${gx + dx},${gz + dz}`);
+        if (!list) continue;
+        for (const [px, pz] of list) {
+          if ((px - x) * (px - x) + (pz - z) * (pz - z) < minDist * minDist) return false;
+        }
+      }
+    }
+    const key = `${gx},${gz}`;
+    let list = propGrid.get(key);
+    if (!list) {
+      list = [];
+      propGrid.set(key, list);
+    }
+    list.push([x, z]);
+    return true;
+  }
 
   const CAR_COLORS = [0xe8ecef, 0x2b333b, 0x8f9aa3, 0x223c58, 0x8a3430, 0x454c54, 0xd4cfc4];
 
@@ -117,24 +140,29 @@ export function buildStreetsAndLife(
       const half = road.w * 0.5;
 
       if (road.t === 'major') {
-        addRibbonSegment(majorB, x1, y1 + 0.34, z1, x2, y2 + 0.34, z2, nx, nz, -half, half, 0, 1, 14);
-        // Sidewalks flanking major roads
-        addRibbonSegment(sidewalkB, x1, y1 + 0.44, z1, x2, y2 + 0.44, z2, nx, nz, -half - 2.4, -half, 0, 1, 6);
-        addRibbonSegment(sidewalkB, x1, y1 + 0.44, z1, x2, y2 + 0.44, z2, nx, nz, half, half + 2.4, 0, 1, 6);
+        // Sidewalk bed sits BELOW asphalt (+0.24 vs +0.38) so sidewalks NEVER cut across intersections or roundabouts!
+        addRibbonSegment(sidewalkB, x1, y1 + 0.24, z1, x2, y2 + 0.24, z2, nx, nz, -half - 2.3, half + 2.3, 0, 2.5, 6);
+        addRibbonSegment(majorB, x1, y1 + 0.38, z1, x2, y2 + 0.38, z2, nx, nz, -half, half, 0, 1, 14);
       } else if (road.t === 'street') {
-        addRibbonSegment(streetB, x1, y1 + 0.3, z1, x2, y2 + 0.3, z2, nx, nz, -half, half, 0, 1, 10);
-        addRibbonSegment(sidewalkB, x1, y1 + 0.4, z1, x2, y2 + 0.4, z2, nx, nz, -half - 1.7, -half, 0, 1, 5);
-        addRibbonSegment(sidewalkB, x1, y1 + 0.4, z1, x2, y2 + 0.4, z2, nx, nz, half, half + 1.7, 0, 1, 5);
+        addRibbonSegment(sidewalkB, x1, y1 + 0.22, z1, x2, y2 + 0.22, z2, nx, nz, -half - 1.6, half + 1.6, 0, 2, 5);
+        addRibbonSegment(streetB, x1, y1 + 0.33, z1, x2, y2 + 0.33, z2, nx, nz, -half, half, 0, 1, 10);
       } else {
-        addRibbonSegment(pedB, x1, y1 + 0.36, z1, x2, y2 + 0.36, z2, nx, nz, -half, half, 0, 1, 6);
+        // Pedestrian paths sit below vehicle asphalt so they never slice across roadways at crossings
+        addRibbonSegment(pedB, x1, y1 + 0.28, z1, x2, y2 + 0.28, z2, nx, nz, -half, half, 0, 1, 6);
       }
 
-      // Place streetlamps, parked cars, and avenue trees along segments
-      const step = road.t === 'major' ? 32 : 42;
-      let cursor = step - (accDist % step);
+      // Skip placing lamps, parked cars, or trees on short roundabout/junction segments (< 18m)
+      if (len < 18) {
+        accDist += len;
+        continue;
+      }
+
+      // Place streetlamps, parked cars, and avenue trees along straight road segments (with collision spacing)
+      const step = road.t === 'major' ? 34 : 44;
+      let cursor = Math.max(8, step - (accDist % step));
       const angle = Math.atan2(dx, dz);
 
-      while (cursor < len) {
+      while (cursor < len - 8) {
         const t = cursor / len;
         const px = x1 + dx * t;
         const pz = z1 + dz * t;
@@ -142,31 +170,41 @@ export function buildStreetsAndLife(
 
         if (lampSpots.length < 480 && (road.t === 'major' || hash(px, pz) > 0.45)) {
           const side = hash(px + 2, pz) > 0.5 ? 1 : -1;
-          lampSpots.push({ x: px + nx * side * (half + 1.1), y: py, z: pz + nz * side * (half + 1.1) });
+          const lx = px + nx * side * (half + 1.2);
+          const lz = pz + nz * side * (half + 1.2);
+          if (claimPropSpot(lx, lz, 6)) {
+            lampSpots.push({ x: lx, y: py, z: lz });
+          }
         }
 
-        if (road.t !== 'ped' && carSpots.length < 340 && hash(pz, px) > 0.58) {
+        if (road.t !== 'ped' && carSpots.length < 320 && hash(pz, px) > 0.58) {
           const side = hash(px, pz + 4) > 0.5 ? 1 : -1;
-          const colIdx = Math.floor(hash(px + 7, pz + 3) * CAR_COLORS.length);
-          carSpots.push({
-            x: px + nx * side * (half - 1.25),
-            y: py + 0.18,
-            z: pz + nz * side * (half - 1.25),
-            angle: side > 0 ? angle : angle + Math.PI,
-            color: CAR_COLORS[colIdx],
-          });
+          const cx = px + nx * side * (half - 1.25);
+          const cz = pz + nz * side * (half - 1.25);
+          if (claimPropSpot(cx, cz, 6.5)) {
+            const colIdx = Math.floor(hash(px + 7, pz + 3) * CAR_COLORS.length);
+            carSpots.push({
+              x: cx,
+              y: py + 0.36,
+              z: cz,
+              angle: side > 0 ? angle : angle + Math.PI,
+              color: CAR_COLORS[colIdx],
+            });
+          }
         }
 
         if (road.t === 'major' && crosswalkSpots.length < 45 && hash(px * 0.3, pz * 0.3) > 0.72) {
-          crosswalkSpots.push({ x: px, y: py + 0.38, z: pz, angle, width: road.w * 0.88 });
+          crosswalkSpots.push({ x: px, y: py + 0.42, z: pz, angle, width: road.w * 0.88 });
         }
 
         if (road.t === 'major' && streetTrees.length < 220 && hash(px * 0.5, pz * 0.5) > 0.52) {
           const side = hash(pz + 9, px) > 0.5 ? 1 : -1;
-          const tx = px + nx * side * (half + 1.8);
-          const tz = pz + nz * side * (half + 1.8);
-          const ty = terrain.heightAt(tx, tz);
-          streetTrees.push({ x: tx, y: ty, z: tz, palm: tz > 175 && ty < 7 });
+          const tx = px + nx * side * (half + 1.9);
+          const tz = pz + nz * side * (half + 1.9);
+          if (claimPropSpot(tx, tz, 7)) {
+            const ty = terrain.heightAt(tx, tz);
+            streetTrees.push({ x: tx, y: ty, z: tz, palm: tz > 175 && ty < 7 });
+          }
         }
 
         cursor += step;
@@ -203,7 +241,7 @@ export function buildStreetsAndLife(
     roughness: 0.86,
     metalness: 0.06,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
+    polygonOffsetFactor: -3,
     side: THREE.DoubleSide,
   });
   const streetMat = new THREE.MeshStandardMaterial({
@@ -214,7 +252,7 @@ export function buildStreetsAndLife(
     roughness: 0.88,
     metalness: 0.05,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
+    polygonOffsetFactor: -2,
     side: THREE.DoubleSide,
   });
   const pedMat = new THREE.MeshStandardMaterial({
@@ -225,7 +263,7 @@ export function buildStreetsAndLife(
     roughness: 0.86,
     metalness: 0.04,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
+    polygonOffsetFactor: -1,
     side: THREE.DoubleSide,
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
@@ -236,7 +274,7 @@ export function buildStreetsAndLife(
     roughness: 0.88,
     metalness: 0.04,
     polygonOffset: true,
-    polygonOffsetFactor: -3,
+    polygonOffsetFactor: 0,
     side: THREE.DoubleSide,
   });
   const railMat = new THREE.MeshStandardMaterial({

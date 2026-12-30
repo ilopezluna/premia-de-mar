@@ -45,7 +45,8 @@ function pushQuad(
   p3: [number, number, number],
   p4: [number, number, number],
   n: [number, number, number],
-  uSpan: number,
+  uStart: number,
+  uEnd: number,
   vBottom: number,
   vTop: number,
   cBottom: [number, number, number],
@@ -53,7 +54,7 @@ function pushQuad(
 ) {
   bucket.pos.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
   for (let i = 0; i < 6; i++) bucket.norm.push(...n);
-  bucket.uv.push(0, vBottom, uSpan, vBottom, uSpan, vTop, 0, vBottom, uSpan, vTop, 0, vTop);
+  bucket.uv.push(uStart, vBottom, uEnd, vBottom, uEnd, vTop, uStart, vBottom, uEnd, vTop, uStart, vTop);
   bucket.col.push(...cBottom, ...cBottom, ...cTop, ...cBottom, ...cTop, ...cTop);
 }
 
@@ -227,6 +228,7 @@ export function buildArchitecture(
     // Exact 1-row-per-floor V coordinate (4 floors = 1.0 V) anchored cleanly at ground level!
     const vTop = floors * 0.25;
 
+    let uCursor = 0;
     for (let i = 0; i < pts.length; i++) {
       const [x1, z1] = pts[i];
       const [x2, z2] = pts[(i + 1) % pts.length];
@@ -240,10 +242,27 @@ export function buildArchitecture(
       const mx = (x1 + x2) * 0.5;
       const mz = (z1 + z2) * 0.5;
 
-      // Blind party walls (true mitgeres touching neighbor's polygon), narrow returns (<2.6m), or 1-floor sheds
-      const blind = len < 2.6 || (floors === 1 && len < 5.0) || isPartyWall(bIdx, mx + nx * 1.1, mz + nz * 1.1);
+      // Detect smooth curved facades (consecutive short chords turning < 35 deg) so curved roundabout corners keep seamless windows!
+      const [px0, pz0] = pts[(i - 1 + pts.length) % pts.length];
+      const [nx0, nz0] = pts[(i + 2) % pts.length];
+      const pdx = x1 - px0;
+      const pdz = z1 - pz0;
+      const plen = Math.hypot(pdx, pdz) || 1;
+      const ndx = nx0 - x2;
+      const ndz = nz0 - z2;
+      const nlen = Math.hypot(ndx, ndz) || 1;
+      const prevDot = (pdx * dx + pdz * dz) / (plen * len);
+      const nextDot = (dx * ndx + dz * ndz) / (len * nlen);
+      const isCurved = prevDot > 0.82 || nextDot > 0.82;
+
+      // Blind party walls (true mitgeres touching neighbor's polygon), sharp narrow returns (<2.6m), or 1-floor sheds
+      const blind =
+        (!isCurved && len < 2.6) ||
+        (floors === 1 && len < 5.0) ||
+        isPartyWall(bIdx, mx + nx * 1.1, mz + nz * 1.1);
 
       if (blind) {
+        uCursor = 0;
         pushQuad(
           partyWallBucket,
           [x1, foundationY, z1],
@@ -251,6 +270,7 @@ export function buildArchitecture(
           [x2, wallTopY, z2],
           [x1, wallTopY, z1],
           [nx, 0, nz],
+          0,
           len / 6,
           0,
           (wallTopY - foundationY) / 6,
@@ -266,15 +286,19 @@ export function buildArchitecture(
           [x2, baseElev, z2],
           [x1, baseElev, z1],
           [nx, 0, nz],
+          0,
           len / 6,
           0,
           0.4,
           cBot,
           cBot,
         );
-        // Above-ground windowed facade: separate commercial ground floor (never repeats upstairs!) + upper floors
-        const uSpan = windowBaysForLength(len) * 0.25;
-        const hasCommercialGround = floors >= 2 && style !== 'industrial' && len >= 4.2 && height >= 6.5;
+        // Above-ground windowed facade: continuous U along curved chords, snapped integer bays on straight walls
+        const u0 = isCurved ? uCursor : 0;
+        const u1 = isCurved ? uCursor + len / 13.6 : windowBaysForLength(len) * 0.25;
+        uCursor = isCurved ? u1 : 0;
+
+        const hasCommercialGround = floors >= 2 && style !== 'industrial' && (isCurved || len >= 4.2) && height >= 6.5;
 
         if (hasCommercialGround) {
           const gfTopY = baseElev + 3.4;
@@ -286,7 +310,8 @@ export function buildArchitecture(
             [x2, gfTopY, z2],
             [x1, gfTopY, z1],
             [nx, 0, nz],
-            uSpan,
+            u0,
+            u1,
             0,
             1,
             cBot,
@@ -299,7 +324,8 @@ export function buildArchitecture(
             [x2, roofY, z2],
             [x1, roofY, z1],
             [nx, 0, nz],
-            uSpan,
+            u0,
+            u1,
             0,
             upperVTop,
             cTop,
@@ -313,7 +339,8 @@ export function buildArchitecture(
             [x2, roofY, z2],
             [x1, roofY, z1],
             [nx, 0, nz],
-            uSpan,
+            u0,
+            u1,
             0,
             vTop,
             cBot,
@@ -329,6 +356,7 @@ export function buildArchitecture(
             [x2, wallTopY, z2],
             [x1, wallTopY, z1],
             [nx, 0, nz],
+            0,
             len / 6,
             0,
             0.15,
@@ -389,11 +417,11 @@ export function buildArchitecture(
         const cP: [number, number, number] = [0.88, 0.86, 0.82];
         const cPTop: [number, number, number] = [0.95, 0.93, 0.9];
 
-        pushQuad(flatRoofBucket, [x1, roofY, z2], [x2, roofY, z2], [x2, roofY + ph, z2], [x1, roofY + ph, z2], [0, 0, 1], 1, 0, 0.5, cP, cPTop);
-        pushQuad(flatRoofBucket, [x2, roofY, z1], [x1, roofY, z1], [x1, roofY + ph, z1], [x2, roofY + ph, z1], [0, 0, -1], 1, 0, 0.5, cP, cPTop);
-        pushQuad(flatRoofBucket, [x2, roofY, z2], [x2, roofY, z1], [x2, roofY + ph, z1], [x2, roofY + ph, z2], [1, 0, 0], 1, 0, 0.5, cP, cPTop);
-        pushQuad(flatRoofBucket, [x1, roofY, z1], [x1, roofY, z2], [x1, roofY + ph, z2], [x1, roofY + ph, z1], [-1, 0, 0], 1, 0, 0.5, cP, cPTop);
-        pushQuad(flatRoofBucket, [x1, roofY + ph, z2], [x2, roofY + ph, z2], [x2, roofY + ph, z1], [x1, roofY + ph, z1], [0, 1, 0], 1, 0, 1, cPTop, cPTop);
+        pushQuad(flatRoofBucket, [x1, roofY, z2], [x2, roofY, z2], [x2, roofY + ph, z2], [x1, roofY + ph, z2], [0, 0, 1], 0, 1, 0, 0.5, cP, cPTop);
+        pushQuad(flatRoofBucket, [x2, roofY, z1], [x1, roofY, z1], [x1, roofY + ph, z1], [x2, roofY + ph, z1], [0, 0, -1], 0, 1, 0, 0.5, cP, cPTop);
+        pushQuad(flatRoofBucket, [x2, roofY, z2], [x2, roofY, z1], [x2, roofY + ph, z1], [x2, roofY + ph, z2], [1, 0, 0], 0, 1, 0, 0.5, cP, cPTop);
+        pushQuad(flatRoofBucket, [x1, roofY, z1], [x1, roofY, z2], [x1, roofY + ph, z2], [x1, roofY + ph, z1], [-1, 0, 0], 0, 1, 0, 0.5, cP, cPTop);
+        pushQuad(flatRoofBucket, [x1, roofY + ph, z2], [x2, roofY + ph, z2], [x2, roofY + ph, z1], [x1, roofY + ph, z1], [0, 1, 0], 0, 1, 0, 1, cPTop, cPTop);
       }
     }
   }
