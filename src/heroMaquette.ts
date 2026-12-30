@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import type { TerrainSampler } from './terrain';
 
-// Premià de Mar coastal axis angle (~31 deg CCW so facades face SE toward the Mediterranean Sea)
-const COAST_YAW = 0.54;
+// Exact Catastro-verified landmark orientations (radians CCW around +Y; +Z faces SE toward the sea)
+const CHURCH_YAW = 0.42; // 24.1 deg exact Catastro 4161..4165
+const GAS_YAW = 0.31; // 17.8 deg exact Catastro 1798..1800
+const CAN_MANENT_YAW = 0.30; // 17.0 deg exact Catastro 4046..4049
+const MASIA_YAW = 0.49; // 28.0 deg exact Catastro 5677..5682
 
 export interface BuiltHeroMaquette {
   group: THREE.Group;
@@ -73,81 +76,81 @@ export function buildHeroMaquette(
   const domeRoof = makeMat(0xb67b5e, 0.82);
   const sailWhite = makeMat(0xfaf8f3, 0.72);
 
-  // 1. Església de Sant Cristòfol (exact position beside Plaça de l'Ajuntament, facing SE toward the sea)
+  // 1. Església de Sant Cristòfol (exact Catastro center (-96.4, 172.4), yaw 0.42 rad, 20.6m x 37.4m footprint)
   {
     const g = new THREE.Group();
-    const gy = terrain.heightAt(-98.5, 173.0);
-    g.position.set(-98.5, gy - 0.8, 173.0);
-    g.rotation.y = COAST_YAW;
+    const gy = terrain.heightAt(-96.4, 172.4);
+    g.position.set(-96.4, gy - 0.8, 172.4);
+    g.rotation.y = CHURCH_YAW;
 
-    // Main vaulted nave + side chapels
-    addBox(g, 15.5, 15.0, 29.0, 0, 7.5, 0, stoneMain);
-    addGableRoof(g, 16.2, 4.2, 29.4, 0, 15.0, 0, roofTerra);
-    addBox(g, 21.5, 10.5, 21.0, 0, 5.25, -1.5, stoneMain);
-    addBox(g, 22.0, 0.6, 21.4, 0, 10.6, -1.5, stoneTrim);
+    // Main vaulted nave (z: -18.7..+18.7) + side aisles & rear apse matching Catastro 4161/4162/4164
+    addBox(g, 14.4, 15.0, 36.8, 0, 7.5, 0, stoneMain);
+    addGableRoof(g, 15.0, 4.0, 37.0, 0, 15.0, 0, roofTerra);
+    addBox(g, 20.6, 11.8, 36.6, 0, 5.9, 0, stoneMain);
+    addBox(g, 21.0, 0.5, 37.0, 0, 11.9, 0, stoneTrim);
 
-    // Baroque front facade (facing +Z toward the sea) with stepped pediment, recessed rose window & arched portal
-    addBox(g, 16.6, 17.5, 1.4, 0, 8.75, 14.5, stoneMain);
-    addGableRoof(g, 16.6, 4.6, 1.4, 0, 17.5, 14.5, stoneMain);
-    addBox(g, 17.2, 0.7, 1.8, 0, 15.0, 14.6, stoneTrim);
+    // Baroque front facade (facing +Z toward the sea at z = +18.3)
+    addBox(g, 15.6, 17.2, 1.2, 0, 8.6, 18.1, stoneMain);
+    addGableRoof(g, 15.6, 4.4, 1.2, 0, 17.2, 18.1, stoneMain);
+    addBox(g, 16.2, 0.6, 1.6, 0, 15.0, 18.2, stoneTrim);
 
-    const rose = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.6, 20), recessMat);
+    const rose = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 0.6, 20), recessMat);
     rose.rotation.x = Math.PI / 2;
-    rose.position.set(0, 12.2, 15.1);
+    rose.position.set(0, 12.2, 18.6);
     g.add(rose);
 
     const portal = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.2, 0.8), recessMat);
-    portal.position.set(0, 3.0, 15.0);
+    portal.position.set(0, 3.0, 18.5);
     g.add(portal);
-    addBox(g, 4.6, 0.6, 1.1, 0, 5.9, 15.0, stoneTrim);
+    addBox(g, 4.6, 0.6, 1.1, 0, 5.9, 18.5, stoneTrim);
 
-    // Crossing octagonal drum + ribbed dome + lantern + cross
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.4, 5.4, 8), stoneMain);
-    drum.position.set(0, 17.5, -4.5);
+    // Crossing octagonal drum + ribbed dome + lantern centered on Catastro 4163 (x = 0, z = -6.5)
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.6, 5.2, 8), stoneMain);
+    drum.position.set(0, 17.4, -6.5);
     drum.castShadow = true;
     drum.receiveShadow = true;
     g.add(drum);
 
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(6.1, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      new THREE.SphereGeometry(5.3, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
       domeRoof,
     );
-    dome.position.set(0, 20.0, -4.5);
+    dome.position.set(0, 19.8, -6.5);
     dome.castShadow = true;
     dome.receiveShadow = true;
     g.add(dome);
 
-    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 3.2, 8), stoneMain);
-    lantern.position.set(0, 26.8, -4.5);
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 3.0, 8), stoneMain);
+    lantern.position.set(0, 26.0, -6.5);
     lantern.castShadow = true;
     g.add(lantern);
 
-    const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(1.65, 2.2, 8), domeRoof);
-    lanternCap.position.set(0, 29.5, -4.5);
+    const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(1.55, 2.0, 8), domeRoof);
+    lanternCap.position.set(0, 28.5, -6.5);
     lanternCap.castShadow = true;
     g.add(lanternCap);
 
-    // Iconic 35m Baroque octagonal bell tower at front-east corner
-    addBox(g, 6.4, 20.0, 6.4, 9.2, 10.0, 11.2, stoneMain);
-    addBox(g, 6.9, 0.6, 6.9, 9.2, 20.1, 11.2, stoneTrim);
-    const belfry = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 9.5, 8), stoneMain);
-    belfry.position.set(9.2, 25.0, 11.2);
+    // Iconic 35m Baroque octagonal bell tower at exact Catastro 4165 front-west corner (x = -7.6, z = +15.8)
+    addBox(g, 5.2, 20.0, 5.2, -7.6, 10.0, 15.8, stoneMain);
+    addBox(g, 5.7, 0.6, 5.7, -7.6, 20.1, 15.8, stoneTrim);
+    const belfry = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 9.5, 8), stoneMain);
+    belfry.position.set(-7.6, 25.0, 15.8);
     belfry.castShadow = true;
     belfry.receiveShadow = true;
     g.add(belfry);
     // Belfry sound-arch recesses
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
-      const arch = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.6, 0.5), recessMat);
-      arch.position.set(9.2 + Math.sin(a) * 3.1, 25.2, 11.2 + Math.cos(a) * 3.1);
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.5, 0.5), recessMat);
+      arch.position.set(-7.6 + Math.sin(a) * 2.55, 25.2, 15.8 + Math.cos(a) * 2.55);
       arch.rotation.y = a;
       g.add(arch);
     }
-    const belfryCornice = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.3, 0.6, 8), stoneTrim);
-    belfryCornice.position.set(9.2, 29.9, 11.2);
+    const belfryCornice = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.7, 0.6, 8), stoneTrim);
+    belfryCornice.position.set(-7.6, 29.9, 15.8);
     g.add(belfryCornice);
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.8, 5.2, 8), domeRoof);
-    spire.position.set(9.2, 32.8, 11.2);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.2, 8), domeRoof);
+    spire.position.set(-7.6, 32.8, 15.8);
     spire.castShadow = true;
     g.add(spire);
 
@@ -157,9 +160,9 @@ export function buildHeroMaquette(
   // 2. Museu de l'Estampació / Antiga Fàbrica del Gas + iconic 24m tapered brick chimney
   {
     const g = new THREE.Group();
-    const gy = terrain.heightAt(-414.0, 295.0);
-    g.position.set(-414.0, gy - 0.8, 295.0);
-    g.rotation.y = COAST_YAW;
+    const gy = terrain.heightAt(-411.3, 296.0);
+    g.position.set(-411.3, gy - 0.8, 296.0);
+    g.rotation.y = GAS_YAW;
 
     // Two parallel modernist industrial nave halls with gabled roofs
     addBox(g, 28.0, 7.2, 11.5, 0, 3.6, -5.5, stoneMain);
@@ -183,12 +186,12 @@ export function buildHeroMaquette(
     group.add(g);
   }
 
-  // 3. Can Manent (Camí Ral, facing the sea)
+  // 3. Can Manent (Camí Ral, exact Catastro center (-55.3, 262.5), yaw 0.30 rad)
   {
     const g = new THREE.Group();
-    const gy = terrain.heightAt(-53.0, 265.5);
-    g.position.set(-53.0, gy - 0.8, 265.5);
-    g.rotation.y = COAST_YAW;
+    const gy = terrain.heightAt(-55.3, 262.5);
+    g.position.set(-55.3, gy - 0.8, 262.5);
+    g.rotation.y = CAN_MANENT_YAW;
 
     addBox(g, 19.0, 9.2, 12.5, 0, 4.6, 0, stoneMain);
     addGableRoof(g, 13.0, 2.9, 19.6, 0, 9.2, 0, roofTerra).rotation.y = Math.PI / 2;
@@ -201,12 +204,12 @@ export function buildHeroMaquette(
     group.add(g);
   }
 
-  // 4. Masia Ribas (historic Catalan masia with gabled roof & square watchtower)
+  // 4. Masia Ribas (historic Catalan masia, exact Catastro yaw 0.49 rad)
   {
     const g = new THREE.Group();
     const gy = terrain.heightAt(-13.5, -85.0);
     g.position.set(-13.5, gy - 0.8, -85.0);
-    g.rotation.y = COAST_YAW;
+    g.rotation.y = MASIA_YAW;
 
     addBox(g, 16.5, 10.2, 13.5, 0, 5.1, 0, stoneMain);
     addGableRoof(g, 17.2, 3.6, 14.0, 0, 10.2, 0, roofTerra);
