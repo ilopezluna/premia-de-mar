@@ -7,6 +7,7 @@ import { createTerrainSampler } from '../src/terrain';
 import { classifyFromOrthoRgb } from '../src/orthoSampler';
 import { floorsForHeight, windowBaysForLength } from '../src/buildingsBuilder';
 import { buildHeroMaquette } from '../src/heroMaquette';
+import { parseCartoCiudadPortal } from '../src/geocoder';
 import { buildLidarLandmarks } from '../src/lidarLandmarks';
 import {
   parseSimLayers,
@@ -421,5 +422,38 @@ describe('physical simulation engines (rain, wildfire, coastal surge)', () => {
     const pFire = inspectSimulationPoint(layers, 'fire', -5, -10, rain, fire, null);
     expect(pFire.surface).toBe('forest');
     expect(pFire.fireState).toBe('burning');
+  });
+});
+
+describe('IGN CartoCiudad exact portal geocoder', () => {
+  const meta: WorldMeta = {
+    centerLat: 41.4912,
+    centerLon: 2.3578,
+    south: 41.4775,
+    north: 41.5075,
+    west: 2.333,
+    east: 2.382,
+    widthM: 4085.9,
+    heightM: 3339.6,
+    generatedAt: '2026-01-01',
+  };
+
+  it('projects Enric Borràs 244 into local meters and rejects out-of-bounds portals', () => {
+    const hit = parseCartoCiudadPortal(
+      {
+        lat: 41.48767675856419,
+        lng: 2.3479594127712637,
+        address: 'D"ENRIC BORRAS',
+        portalNumber: 244,
+      },
+      meta,
+    );
+    expect(hit).not.toBeNull();
+    expect(hit!.name).toBe("D'Enric Borras, 244");
+    expect(hit!.x).toBeCloseTo(-820.6, 0);
+    expect(hit!.z).toBeCloseTo(392.2, 0);
+
+    // Out-of-bounds address (Barcelona) must be rejected
+    expect(parseCartoCiudadPortal({ lat: 41.3851, lng: 2.1734, address: 'DIAGONAL', portalNumber: 1 }, meta)).toBeNull();
   });
 });

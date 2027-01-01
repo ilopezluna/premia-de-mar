@@ -28,6 +28,7 @@ import {
 } from 'lucide';
 import { closestPreset, computeAtmosphere, formatHour, TIME_PRESETS } from './atmosphere';
 import { CameraController } from './cameraController';
+import { geocodePremiaAddress, type GeocodedAddress } from './geocoder';
 import { nextLang, t } from './i18n';
 import { MinimapRenderer } from './minimap';
 import { findNearestLocation, LANDMARKS, searchLocations } from './places';
@@ -346,20 +347,42 @@ async function init() {
   }
   placesFilter.addEventListener('input', renderPlacesList);
 
-  // Search box
+  // Search box (local landmarks/streets/shops + live IGN CartoCiudad portal numbers)
   const searchInput = document.getElementById('search-input') as HTMLInputElement;
   const searchClear = document.getElementById('search-clear')!;
   const searchResults = document.getElementById('search-results')!;
+  let geoTimer: number | null = null;
+  let geoAbort: AbortController | null = null;
+  let geoHit: GeocodedAddress | null = null;
 
-  function updateSearch() {
+  function renderSearchDropdown() {
     const q = searchInput.value;
     searchClear.classList.toggle('hidden', q.length === 0);
     const hits = searchLocations(q, worldData.streets, 8, worldData.shops);
-    if (hits.length === 0) {
+    if (hits.length === 0 && !geoHit) {
       searchResults.classList.add('hidden');
       return;
     }
     searchResults.innerHTML = '';
+
+    if (geoHit) {
+      const portal = geoHit;
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.innerHTML = `<span>${portal.name}</span><span class="hit-kind">Portal</span>`;
+      btn.addEventListener('click', () => {
+        searchResults.classList.add('hidden');
+        searchInput.value = portal.name;
+        searchInput.blur();
+        if (controller.mode === 'flyover') setActiveMode('explore');
+        controller.flyToPoint(portal.x, portal.z, 72);
+        if (simulations.isOpen()) simulations.inspectAt(portal.x, portal.z, portal.name);
+      });
+      li.appendChild(btn);
+      searchResults.appendChild(li);
+    }
+
     for (const hit of hits) {
       const li = document.createElement('li');
       const btn = document.createElement('button');
@@ -376,11 +399,31 @@ async function init() {
         if (controller.mode === 'flyover') setActiveMode('explore');
         if (hit.landmark) controller.flyToLandmark(hit.landmark);
         else controller.flyToPoint(hit.x, hit.z, hit.kind === 'shop' ? 65 : 130);
+        if (simulations.isOpen()) simulations.inspectAt(hit.x, hit.z, hit.name);
       });
       li.appendChild(btn);
       searchResults.appendChild(li);
     }
     searchResults.classList.remove('hidden');
+  }
+
+  function updateSearch() {
+    geoHit = null;
+    renderSearchDropdown();
+    if (geoTimer !== null) window.clearTimeout(geoTimer);
+    geoAbort?.abort();
+
+    const q = searchInput.value.trim();
+    if (q.length >= 3 && /\d/.test(q)) {
+      geoTimer = window.setTimeout(async () => {
+        geoAbort = new AbortController();
+        const found = await geocodePremiaAddress(q, worldData.meta, geoAbort.signal);
+        if (searchInput.value.trim() === q && found) {
+          geoHit = found;
+          renderSearchDropdown();
+        }
+      }, 320);
+    }
   }
   searchInput.addEventListener('input', updateSearch);
   searchClear.addEventListener('click', () => {
