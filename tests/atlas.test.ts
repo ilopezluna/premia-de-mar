@@ -418,6 +418,7 @@ describe('physical simulation engines (rain, wildfire, coastal surge)', () => {
 
     const pBldg = inspectSimulationPoint(layers, 'rain', 0, 0, rain, fire, null);
     expect(pBldg.surface).toBe('building');
+    expect(['low', 'sidewalk', 'entry']).toContain(pBldg.doorwayRisk);
 
     const pFire = inspectSimulationPoint(layers, 'fire', -5, -10, rain, fire, null);
     expect(pFire.surface).toBe('forest');

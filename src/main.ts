@@ -377,7 +377,7 @@ async function init() {
         searchInput.blur();
         if (controller.mode === 'flyover') setActiveMode('explore');
         controller.flyToPoint(portal.x, portal.z, 72);
-        if (simulations.isOpen()) simulations.inspectAt(portal.x, portal.z, portal.name);
+        simulations.inspectAt(portal.x, portal.z, portal.name);
       });
       li.appendChild(btn);
       searchResults.appendChild(li);
@@ -399,7 +399,7 @@ async function init() {
         if (controller.mode === 'flyover') setActiveMode('explore');
         if (hit.landmark) controller.flyToLandmark(hit.landmark);
         else controller.flyToPoint(hit.x, hit.z, hit.kind === 'shop' ? 65 : 130);
-        if (simulations.isOpen()) simulations.inspectAt(hit.x, hit.z, hit.name);
+        simulations.inspectAt(hit.x, hit.z, hit.name);
       });
       li.appendChild(btn);
       searchResults.appendChild(li);

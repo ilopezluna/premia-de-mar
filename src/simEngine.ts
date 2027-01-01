@@ -529,6 +529,7 @@ export interface SimPointInspection {
   vegetationM: number;
   surface: SimSurfaceType;
   waterDepthCm: number;
+  doorwayRisk: 'low' | 'sidewalk' | 'entry';
   fireState: 'unburned' | 'burning' | 'burned';
 }
 
@@ -542,7 +543,8 @@ export function inspectSimulationPoint(
   surge: SurgeSimulation | null,
 ): SimPointInspection {
   const s = layers.sampleAt(x, z);
-  const idx = s.row * layers.meta.cols + s.col;
+  const { cols, rows } = layers.meta;
+  const idx = s.row * cols + s.col;
   const slope = layers.downhillSlopeAt(x, z);
   const slopePct = Math.round(Math.hypot(slope.gx, slope.gz) * 100);
 
@@ -554,12 +556,31 @@ export function inspectSimulationPoint(
   else if (s.isRoad) surface = 'road';
   else if (s.vegetationM > 0) surface = 'forest';
 
-  let waterDepthCm = 0;
+  let waterM = 0;
   if (mode === 'rain' && rain) {
-    waterDepthCm = Math.round(rain.depth[idx] * 100);
+    if (s.isBuilding) {
+      // Buildings are impermeable barriers: sample max water depth pressing against the doorway perimeter (<= 10m)
+      for (let dr = -2; dr <= 2; dr++) {
+        const rr = s.row + dr;
+        if (rr < 0 || rr >= rows) continue;
+        for (let dc = -2; dc <= 2; dc++) {
+          const cc = s.col + dc;
+          if (cc < 0 || cc >= cols) continue;
+          const ni = rr * cols + cc;
+          if ((layers.mask[ni] & SIM_MASK_BUILDING) === 0 && rain.depth[ni] > waterM) {
+            waterM = rain.depth[ni];
+          }
+        }
+      }
+    } else {
+      waterM = rain.depth[idx];
+    }
   } else if (mode === 'surge' && surge) {
-    waterDepthCm = Math.round(surge.inundation[idx] * 100);
+    waterM = surge.inundation[idx];
   }
+  const waterDepthCm = Math.round(waterM * 100);
+  const doorwayRisk: SimPointInspection['doorwayRisk'] =
+    waterDepthCm >= 30 ? 'entry' : waterDepthCm >= 10 ? 'sidewalk' : 'low';
 
   let fireState: 'unburned' | 'burning' | 'burned' = 'unburned';
   if (fire) {
@@ -574,6 +595,7 @@ export function inspectSimulationPoint(
     vegetationM: s.vegetationM,
     surface,
     waterDepthCm,
+    doorwayRisk,
     fireState,
   };
 }

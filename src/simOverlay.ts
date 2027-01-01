@@ -199,14 +199,25 @@ export function mountSimulations(
       fireSim,
       surgeSim,
     );
-    const reading =
-      mode === 'fire'
-        ? p.fireState === 'burning'
+    let reading: string;
+    if (mode === 'fire') {
+      reading =
+        p.fireState === 'burning'
           ? 'Foc: Front actiu'
           : p.fireState === 'burned'
             ? 'Foc: Cremat'
-            : `Vegetació: ${p.vegetationM} m`
-        : `Aigua: ${p.waterDepthCm} cm`;
+            : `Vegetació: ${p.vegetationM} m`;
+    } else if (p.surface === 'building') {
+      const riskLabel =
+        p.doorwayRisk === 'entry'
+          ? "Risc d'entrada a baixos!"
+          : p.doorwayRisk === 'sidewalk'
+            ? 'Aigua a la vorera'
+            : 'Sense risc directe';
+      reading = `Portal/carrer: ${p.waterDepthCm} cm (${riskLabel})`;
+    } else {
+      reading = `Aigua: ${p.waterDepthCm} cm`;
+    }
     probeEl.innerHTML = `<strong>${probePoint.label}</strong> · ${SURFACE_LABELS[p.surface]}<br/>Cota ${p.elevationM.toFixed(1)} m · Pendent ${p.slopePct}% · <strong>${reading}</strong>`;
   }
 
@@ -364,7 +375,9 @@ export function mountSimulations(
       if (!open || !running || !layers) return;
       if (mode === 'surge') return;
       accum += dt;
-      if (accum < 0.11) return;
+      // Calm, readable pace: 2 simulated minutes/sec for rain (1h storm in ~30s), ~4.5 ticks/sec for fire
+      const stepInterval = mode === 'rain' ? 0.5 : 0.22;
+      if (accum < stepInterval) return;
       accum = 0;
 
       if (mode === 'rain' && rainSim) {
@@ -386,12 +399,11 @@ export function mountSimulations(
       return ok;
     },
     inspectAt(worldX: number, worldZ: number, placeLabel: string) {
-      if (!open || !layers) return;
       probePoint = { x: worldX, z: worldZ, label: placeLabel };
       const gy = terrain.heightAt(worldX, worldZ);
       probePin.position.set(worldX, gy, worldZ);
-      probePin.visible = true;
-      refreshProbe();
+      probePin.visible = open;
+      if (open && layers) refreshProbe();
     },
   };
 }
