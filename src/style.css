@@ -914,3 +914,40 @@ button {
   margin-top: 6px;
   font-size: 11.5px;
 }
+.sim-legend {
+  margin-top: 8px;
+}
+.sim-legend-bar {
+  height: 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.sim-legend-bar.rain {
+  background: linear-gradient(90deg, #38bdf8 0%, #2086e6 50%, #2330a8 100%);
+}
+.sim-legend-bar.fire {
+  background: linear-gradient(90deg, #facc15 0%, #ef4444 55%, #221e1c 100%);
+}
+.sim-legend-bar.surge {
+  background: linear-gradient(90deg, #38bdf8 0%, #0b74b8 55%, #0c4a6e 100%);
+}
+.sim-legend-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-size: 10px;
+  color: #b7c0c3;
+}
+.sim-probe {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 212, 133, 0.22);
+  font-size: 11px;
+  line-height: 1.45;
+  color: #e6e1d7;
+}
+.sim-probe strong {
+  color: #ffd485;
+}

@@ -532,6 +532,25 @@ async function init() {
 
   // Double-click ground to ignite wildfire (when active) or fly there
   const raycaster = new THREE.Raycaster();
+  let pointerDownPos: { x: number; y: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!pointerDownPos || !simulations.isOpen()) return;
+    if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) return;
+    const ndc = new THREE.Vector2(
+      (e.clientX / window.innerWidth) * 2 - 1,
+      -(e.clientY / window.innerHeight) * 2 + 1,
+    );
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObject(built.ground);
+    if (hits.length > 0) {
+      const p = hits[0].point;
+      const place = findNearestLocation(p.x, p.z, worldData.streets);
+      simulations.inspectAt(p.x, p.z, place);
+    }
+  });
   canvas.addEventListener('dblclick', (e) => {
     const ndc = new THREE.Vector2(
       (e.clientX / window.innerWidth) * 2 - 1,

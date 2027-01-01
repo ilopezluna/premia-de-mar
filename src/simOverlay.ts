@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { FireSimulation, RainSimulation, SurgeSimulation } from './simEngine';
+import {
+  FireSimulation,
+  inspectSimulationPoint,
+  RainSimulation,
+  SurgeSimulation,
+  type SimSurfaceType,
+} from './simEngine';
 import { loadSimLayers, type SimLayers } from './simLayers';
 import type { TerrainSampler } from './terrain';
 
@@ -10,7 +16,18 @@ export interface SimController {
   setOpen: (open: boolean) => void;
   update: (dt: number) => void;
   handleGroundClick: (worldX: number, worldZ: number) => boolean;
+  inspectAt: (worldX: number, worldZ: number, placeLabel: string) => void;
 }
+
+const SURFACE_LABELS: Record<SimSurfaceType, string> = {
+  sea: 'Mar',
+  underpass: 'Pas soterrat',
+  waterway: 'Riera / torrent',
+  building: 'Edifici',
+  road: 'Carrer asfaltat',
+  forest: 'Bosc / arbrat',
+  land: 'Sòl obert',
+};
 
 export function mountSimulations(
   scene: THREE.Scene,
@@ -32,7 +49,25 @@ export function mountSimulations(
   let surgeWaterMesh: THREE.Mesh | null = null;
   let officialRefMesh: THREE.Mesh | null = null;
   let showOfficialRef = false;
+  let probePoint: { x: number; z: number; label: string } | null = null;
   let accum = 0;
+
+  // Crisp golden 3D pin marker for the active inspected point
+  const probePin = new THREE.Group();
+  const pinStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.2, 22, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffd485 }),
+  );
+  pinStem.position.y = 11;
+  const pinHead = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffd485 }),
+  );
+  pinHead.position.y = 22.5;
+  probePin.add(pinStem, pinHead);
+  probePin.visible = false;
+  probePin.renderOrder = 6;
+  scene.add(probePin);
 
   let rainIntensity = 120; // mm/h (12 Oct 2016 benchmark default)
   let sewerCapacity = 20; // mm/h (partial clogging)
@@ -46,6 +81,9 @@ export function mountSimulations(
   const panes = panel.querySelectorAll<HTMLElement>('[data-sim-pane]');
   const statusEl = document.getElementById('sim-status')!;
   const statsEl = document.getElementById('sim-stats')!;
+  const probeEl = document.getElementById('sim-probe')!;
+  const legendBar = document.getElementById('sim-legend-bar')!;
+  const legendLabels = document.getElementById('sim-legend-labels')!;
   const playBtn = document.getElementById('sim-play')!;
   const resetBtn = document.getElementById('sim-reset')!;
   const igniteBtn = document.getElementById('sim-ignite-default')!;
@@ -150,6 +188,39 @@ export function mountSimulations(
     }
   }
 
+  function refreshProbe() {
+    if (!probePoint || !layers) return;
+    const p = inspectSimulationPoint(
+      layers,
+      mode,
+      probePoint.x,
+      probePoint.z,
+      rainSim,
+      fireSim,
+      surgeSim,
+    );
+    const reading =
+      mode === 'fire'
+        ? p.fireState === 'burning'
+          ? 'Foc: Front actiu'
+          : p.fireState === 'burned'
+            ? 'Foc: Cremat'
+            : `Vegetació: ${p.vegetationM} m`
+        : `Aigua: ${p.waterDepthCm} cm`;
+    probeEl.innerHTML = `<strong>${probePoint.label}</strong> · ${SURFACE_LABELS[p.surface]}<br/>Cota ${p.elevationM.toFixed(1)} m · Pendent ${p.slopePct}% · <strong>${reading}</strong>`;
+  }
+
+  function refreshLegend() {
+    legendBar.className = `sim-legend-bar ${mode}`;
+    if (mode === 'rain') {
+      legendLabels.innerHTML = '<span>4 cm</span><span>22 cm</span><span>65+ cm</span>';
+    } else if (mode === 'fire') {
+      legendLabels.innerHTML = '<span>Front actiu</span><span>Brasa</span><span>Cremat</span>';
+    } else {
+      legendLabels.innerHTML = '<span>0 m</span><span>+1.2 m</span><span>+2.5+ m</span>';
+    }
+  }
+
   function refreshVisual() {
     if (!rgba || !texture || !rainSim || !fireSim || !surgeSim) return;
     if (mode === 'rain') {
@@ -167,6 +238,7 @@ export function mountSimulations(
     }
     if (overlayMesh) overlayMesh.visible = open && mode !== 'surge';
     if (surgeWaterMesh) surgeWaterMesh.visible = open && mode === 'surge' && surgeLevel > 0.05;
+    refreshProbe();
     texture.needsUpdate = true;
   }
 
@@ -175,6 +247,7 @@ export function mountSimulations(
     tabs.forEach((b) => b.classList.toggle('active', b.dataset.simTab === next));
     panes.forEach((p) => p.classList.toggle('hidden', p.dataset.simPane !== next));
     playBtn.classList.toggle('hidden', next === 'surge');
+    refreshLegend();
     if (next === 'surge' && surgeSim) {
       surgeSim.setLevel(surgeLevel);
       onFlyTo(40, 480, [-260, 210, 420]);
@@ -192,7 +265,9 @@ export function mountSimulations(
     if (overlayMesh) overlayMesh.visible = open && mode !== 'surge';
     if (surgeWaterMesh) surgeWaterMesh.visible = open && mode === 'surge' && surgeLevel > 0.05;
     if (officialRefMesh) officialRefMesh.visible = open && showOfficialRef;
+    probePin.visible = open && probePoint !== null;
     if (open) {
+      refreshLegend();
       void ensureLoaded();
     }
   }
@@ -309,6 +384,14 @@ export function mountSimulations(
         refreshVisual();
       }
       return ok;
+    },
+    inspectAt(worldX: number, worldZ: number, placeLabel: string) {
+      if (!open || !layers) return;
+      probePoint = { x: worldX, z: worldZ, label: placeLabel };
+      const gy = terrain.heightAt(worldX, worldZ);
+      probePin.position.set(worldX, gy, worldZ);
+      probePin.visible = true;
+      refreshProbe();
     },
   };
 }

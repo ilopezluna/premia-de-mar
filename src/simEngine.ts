@@ -520,3 +520,60 @@ export class SurgeSimulation {
     }
   }
 }
+
+export type SimSurfaceType = 'sea' | 'underpass' | 'waterway' | 'building' | 'road' | 'forest' | 'land';
+
+export interface SimPointInspection {
+  elevationM: number;
+  slopePct: number;
+  vegetationM: number;
+  surface: SimSurfaceType;
+  waterDepthCm: number;
+  fireState: 'unburned' | 'burning' | 'burned';
+}
+
+export function inspectSimulationPoint(
+  layers: SimLayers,
+  mode: 'rain' | 'fire' | 'surge',
+  x: number,
+  z: number,
+  rain: RainSimulation | null,
+  fire: FireSimulation | null,
+  surge: SurgeSimulation | null,
+): SimPointInspection {
+  const s = layers.sampleAt(x, z);
+  const idx = s.row * layers.meta.cols + s.col;
+  const slope = layers.downhillSlopeAt(x, z);
+  const slopePct = Math.round(Math.hypot(slope.gx, slope.gz) * 100);
+
+  let surface: SimSurfaceType = 'land';
+  if (s.isSea) surface = 'sea';
+  else if (s.isUnderpass) surface = 'underpass';
+  else if (s.isWaterway) surface = 'waterway';
+  else if (s.isBuilding) surface = 'building';
+  else if (s.isRoad) surface = 'road';
+  else if (s.vegetationM > 0) surface = 'forest';
+
+  let waterDepthCm = 0;
+  if (mode === 'rain' && rain) {
+    waterDepthCm = Math.round(rain.depth[idx] * 100);
+  } else if (mode === 'surge' && surge) {
+    waterDepthCm = Math.round(surge.inundation[idx] * 100);
+  }
+
+  let fireState: 'unburned' | 'burning' | 'burned' = 'unburned';
+  if (fire) {
+    const fs = fire.state[idx];
+    if (fs >= 0.9) fireState = 'burned';
+    else if (fs > 0) fireState = 'burning';
+  }
+
+  return {
+    elevationM: Math.round(s.elevationM * 10) / 10,
+    slopePct,
+    vegetationM: s.vegetationM,
+    surface,
+    waterDepthCm,
+    fireState,
+  };
+}

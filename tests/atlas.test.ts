@@ -15,7 +15,12 @@ import {
   SIM_MASK_SEA,
   SIM_MASK_WATERWAY,
 } from '../src/simLayers';
-import { FireSimulation, RainSimulation, SurgeSimulation } from '../src/simEngine';
+import {
+  FireSimulation,
+  inspectSimulationPoint,
+  RainSimulation,
+  SurgeSimulation,
+} from '../src/simEngine';
 import type { StreetEntry, WorldMeta } from '../src/types';
 
 describe('i18n', () => {
@@ -394,5 +399,27 @@ describe('physical simulation engines (rain, wildfire, coastal surge)', () => {
     expect(stats.floodedHa).toBeGreaterThan(0);
     expect(surge.inundation[5 * 7 + 3]).toBeCloseTo(1.0, 2);
     expect(surge.inundation[4 * 7 + 3]).toBe(0);
+  });
+
+  it('inspects exact elevation, slope, surface type, and live water/fire readings at any world point', () => {
+    const layers = makeSyntheticLayers();
+    const rain = new RainSimulation(layers);
+    for (let i = 0; i < 35; i++) rain.step(140, 20);
+    const fire = new FireSimulation(layers);
+    fire.igniteCell(2, 1);
+
+    const surge = new SurgeSimulation(layers);
+    surge.setLevel(6.0);
+    const pSurge = inspectSimulationPoint(layers, 'surge', 0, 10, rain, fire, surge);
+    expect(pSurge.elevationM).toBeCloseTo(5, 1);
+    expect(pSurge.slopePct).toBeGreaterThan(50);
+    expect(pSurge.waterDepthCm).toBe(100);
+
+    const pBldg = inspectSimulationPoint(layers, 'rain', 0, 0, rain, fire, null);
+    expect(pBldg.surface).toBe('building');
+
+    const pFire = inspectSimulationPoint(layers, 'fire', -5, -10, rain, fire, null);
+    expect(pFire.surface).toBe('forest');
+    expect(pFire.fireState).toBe('burning');
   });
 });
