@@ -34,17 +34,34 @@ const NB_DIST = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
 export class RainSimulation {
   readonly layers: SimLayers;
   readonly depth: Float32Array;
+  readonly inletCells: Int32Array;
   private readonly next: Float32Array;
   private readonly elevM: Float32Array;
   private ticks = 0;
 
   constructor(layers: SimLayers) {
     this.layers = layers;
-    const n = layers.meta.cols * layers.meta.rows;
+    const { cols, rows } = layers.meta;
+    const n = cols * rows;
     this.depth = new Float32Array(n);
     this.next = new Float32Array(n);
     this.elevM = new Float32Array(n);
     for (let i = 0; i < n; i++) this.elevM[i] = layers.mdtDm[i] * 0.1;
+
+    // Auto-detect northern boundary waterway inlets (Premià de Dalt / Serralada Litoral headwaters)
+    const maxInletRow = Math.min(rows - 2, 8);
+    const inlets: number[] = [];
+    for (let r = 1; r <= maxInletRow; r++) {
+      const ro = r * cols;
+      for (let c = 1; c < cols - 1; c++) {
+        const i = ro + c;
+        const m = layers.mask[i];
+        if ((m & SIM_MASK_WATERWAY) !== 0 && (m & (SIM_MASK_BUILDING | SIM_MASK_SEA)) === 0) {
+          inlets.push(i);
+        }
+      }
+    }
+    this.inletCells = Int32Array.from(inlets);
   }
 
   reset() {
@@ -95,6 +112,17 @@ export class RainSimulation {
       }
       const d = depth[i] + addM - sink;
       depth[i] = d > 0 ? d : 0;
+    }
+
+    // 1b. Inject upstream catchment discharge (Premià de Dalt / Serralada Litoral above north border)
+    // Rational Method excess above forest infiltration threshold (32 mm/h) across real northern waterway inlets
+    const upstreamExcessMmH = Math.max(0, rainMmPerHour - 32);
+    if (upstreamExcessMmH > 0 && this.inletCells.length > 0) {
+      const inflowPerCellM = (upstreamExcessMmH / 60000) * 18.0;
+      for (let k = 0; k < this.inletCells.length; k++) {
+        const idx = this.inletCells[k];
+        depth[idx] = Math.min(2.8, depth[idx] + inflowPerCellM);
+      }
     }
 
     // 2. Run 3 fast hydraulic flow-routing sub-steps per simulated minute so mountain runoff reaches rieres & streets smoothly

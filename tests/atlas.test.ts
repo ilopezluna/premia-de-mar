@@ -13,6 +13,7 @@ import {
   SIM_MASK_BUILDING,
   SIM_MASK_ROAD,
   SIM_MASK_SEA,
+  SIM_MASK_WATERWAY,
 } from '../src/simLayers';
 import { FireSimulation, RainSimulation, SurgeSimulation } from '../src/simEngine';
 import type { StreetEntry, WorldMeta } from '../src/types';
@@ -350,6 +351,23 @@ describe('physical simulation engines (rain, wildfire, coastal surge)', () => {
     expect(rain.depth[3 * 7 + 3]).toBe(0);
     // Sea boundary drains water out
     expect(rain.depth[6 * 7 + 3]).toBe(0);
+  });
+
+  it('injects upstream catchment inflow at northern waterway inlets only during heavy storms (>32 mm/h)', () => {
+    const layers = makeSyntheticLayers();
+    // Mark northern cell (row 1, col 2) as a waterway entering from upstream basin
+    layers.mask[1 * 7 + 2] |= SIM_MASK_WATERWAY;
+    const rain = new RainSimulation(layers);
+    expect(rain.inletCells.length).toBe(1);
+
+    // Below 32 mm/h forest threshold: zero upstream surge
+    rain.step(30, 40);
+    expect(rain.depth[1 * 7 + 2]).toBeLessThan(0.01);
+
+    // Heavy 120 mm/h storm: northern waterway inlet receives substantially more water than dry neighbor
+    rain.reset();
+    for (let i = 0; i < 10; i++) rain.step(120, 20);
+    expect(rain.depth[1 * 7 + 2]).toBeGreaterThan(rain.depth[1 * 7 + 5] * 2);
   });
 
   it('spreads wildfire through vegetation faster downwind and never burns sea cells', () => {

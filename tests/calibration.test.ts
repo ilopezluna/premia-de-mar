@@ -169,8 +169,17 @@ describe('historical Premià de Mar calibration benchmarks (real 5m PNOA-LiDAR)'
         outN++;
       }
     }
-    expect((inSum / inN) / (outSum / outN)).toBeGreaterThan(2.0);
-    expect(inHit / inN).toBeGreaterThan(0.6);
+    const ratio = (inSum / inN) / (outSum / outN);
+    const recall = inHit / inN;
+    console.log('CALIBRATION Official SNCZI Fluvial T100 (with upstream inflow):', {
+      inlets: rain.inletCells.length,
+      meanInsideM: +(inSum / inN).toFixed(3),
+      meanOutsideM: +(outSum / outN).toFixed(3),
+      enrichmentRatio: +ratio.toFixed(2),
+      recallPct: +(recall * 100).toFixed(1),
+    });
+    expect(ratio).toBeGreaterThan(2.0);
+    expect(recall).toBeGreaterThan(0.6);
 
     // 2. Coastal Marina T100 check at +2.2m Glòria run-up
     let mN = 0;
