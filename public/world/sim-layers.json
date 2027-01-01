@@ -17,6 +17,8 @@
     "bldgCells": 37228,
     "roadCells": 40051,
     "vegCells": 148167,
-    "seaCells": 195660
+    "seaCells": 195660,
+    "waterwayCells": 5898,
+    "underpassCells": 436
   }
 }

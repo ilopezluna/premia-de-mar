@@ -22,6 +22,7 @@ import {
   Search,
   Sun,
   Video,
+  Waves,
   X,
   createElement,
 } from 'lucide';
@@ -32,6 +33,7 @@ import { MinimapRenderer } from './minimap';
 import { findNearestLocation, LANDMARKS, searchLocations } from './places';
 import type { Lang, NavMode, WorldData } from './types';
 import { decodeViewHash, encodeViewHash } from './urlState';
+import { mountSimulations } from './simOverlay';
 import { buildWorld } from './worldBuilder';
 
 const ICONS: Record<string, Parameters<typeof createElement>[0]> = {
@@ -50,6 +52,7 @@ const ICONS: Record<string, Parameters<typeof createElement>[0]> = {
   'navigation-2': Navigation2,
   home: Home,
   info: Info,
+  waves: Waves,
 };
 
 function mountIcons() {
@@ -508,7 +511,26 @@ async function init() {
     controller.flyToLandmark(LANDMARKS[0]);
   });
 
-  // Double-click ground to move there
+  // Mount 5m PNOA-LiDAR physical simulations (lazy-loaded on first click)
+  const simulations = mountSimulations(scene, built.terrain, (x, z, off) => {
+    controller.flyToLandmark({
+      id: 'sim-view',
+      name: 'Simulació',
+      category: { ca: 'Simulació', es: 'Simulación', en: 'Simulation' },
+      x,
+      z,
+      camOffset: off,
+    });
+  });
+
+  document.getElementById('btn-sim')!.addEventListener('click', () => {
+    const next = !simulations.isOpen();
+    document.getElementById('time-panel')?.classList.add('hidden');
+    document.getElementById('layers-panel')?.classList.add('hidden');
+    simulations.setOpen(next);
+  });
+
+  // Double-click ground to ignite wildfire (when active) or fly there
   const raycaster = new THREE.Raycaster();
   canvas.addEventListener('dblclick', (e) => {
     const ndc = new THREE.Vector2(
@@ -519,6 +541,7 @@ async function init() {
     const hits = raycaster.intersectObject(built.ground);
     if (hits.length > 0) {
       const p = hits[0].point;
+      if (simulations.handleGroundClick(p.x, p.z)) return;
       controller.flyToPoint(p.x, p.z, 110, 0.9);
     }
   });
@@ -593,6 +616,7 @@ async function init() {
     const fy = controller.mode === 'walk' ? camera.position.y : controller.controls.target.y;
     const fz = controller.mode === 'walk' ? camera.position.z : controller.controls.target.z;
     built.update(elapsed, fx, fy, fz);
+    simulations.update(dt);
     composer.render();
 
     const heading = controller.getHeadingRadians();

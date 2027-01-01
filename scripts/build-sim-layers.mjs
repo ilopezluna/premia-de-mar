@@ -131,15 +131,17 @@ function distToSegmentSq(px, pz, x1, z1, x2, z2) {
 async function main() {
   const mdtPath = process.argv[2];
   const vegPath = process.argv[3];
+  const waterwaysPath = process.argv[4];
   if (!mdtPath || !vegPath) {
-    console.error('Usage: node scripts/build-sim-layers.mjs <mdt_2m.tif> <mdsn_v025.tif>');
+    console.error('Usage: node scripts/build-sim-layers.mjs <mdt_2m.tif> <mdsn_v025.tif> [osm-waterways.json]');
     process.exit(1);
   }
 
-  const [mdtBuf, vegBuf, worldRaw] = await Promise.all([
+  const [mdtBuf, vegBuf, worldRaw, waterwaysRaw] = await Promise.all([
     fs.readFile(mdtPath),
     fs.readFile(vegPath),
     fs.readFile(WORLD_JSON, 'utf8'),
+    waterwaysPath ? fs.readFile(waterwaysPath, 'utf8') : Promise.resolve(null),
   ]);
 
   const mdt = readInt16GeoTiff(mdtBuf);
@@ -152,8 +154,9 @@ async function main() {
   const offsetX = ((meta.west + meta.east) * 0.5 - meta.centerLon) * cosLat * mPerDeg;
   const offsetZ = -((meta.south + meta.north) * 0.5 - meta.centerLat) * mPerDeg;
 
-  // 1. Build 5m simulation layers (mdtDm, vegM, mask)
+  // 1. Build 5m simulation layers (hydro-conditioned mdtDm, vegM, mask)
   const N = SIM_COLS * SIM_ROWS;
+  const rawElev = new Float32Array(N);
   const mdtDm = new Int16Array(N);
   const vegM = new Uint8Array(N);
   const mask = new Uint8Array(N);
@@ -172,7 +175,7 @@ async function main() {
       const idx = r * SIM_COLS + c;
 
       const elev = sampleBilinear(mdt, lon, lat, 0);
-      mdtDm[idx] = Math.round(elev * 10);
+      rawElev[idx] = elev;
       if (elev <= 0.15) {
         mask[idx] |= 2; // bit 1 = sea/water
         seaCells++;
@@ -183,6 +186,82 @@ async function main() {
       if (vh > 0 && elev > 0.3) {
         vegM[idx] = Math.min(255, vh);
         vegCells++;
+      }
+    }
+  }
+
+  // Smooth 1m integer terraces of IGN mdt_2m.tif into continuous decimeter slopes on land (6 passes)
+  let smoothElev = new Float32Array(rawElev);
+  for (let pass = 0; pass < 6; pass++) {
+    const next = new Float32Array(smoothElev);
+    for (let r = 1; r < SIM_ROWS - 1; r++) {
+      const ro = r * SIM_COLS;
+      for (let c = 1; c < SIM_COLS - 1; c++) {
+        const i = ro + c;
+        if ((mask[i] & 2) !== 0) continue;
+        // Gentle 5-point smoothing removes artificial 45m flat integer terraces while preserving valleys
+        next[i] =
+          smoothElev[i] * 0.4 +
+          (smoothElev[i - 1] + smoothElev[i + 1] + smoothElev[i - SIM_COLS] + smoothElev[i + SIM_COLS]) * 0.15;
+      }
+    }
+    smoothElev = next;
+  }
+  for (let i = 0; i < N; i++) {
+    mdtDm[i] = (mask[i] & 2) !== 0 ? 0 : Math.max(1, Math.round(smoothElev[i] * 10));
+  }
+
+  // Carve real OSM waterways (Riera de Premià, Torrent de ca l'Amell, Riera dels Bous, etc.) and railway underpasses
+  let waterwayCells = 0;
+  let underpassCells = 0;
+  if (waterwaysRaw) {
+    const ww = JSON.parse(waterwaysRaw);
+    const nodes = new Map();
+    for (const el of ww.elements || []) {
+      if (el.type === 'node') {
+        const lx = (el.lon - meta.centerLon) * cosLat * mPerDeg;
+        const lz = -(el.lat - meta.centerLat) * mPerDeg;
+        nodes.set(el.id, [lx, lz]);
+      }
+    }
+    const carvePolyline = (pts, halfW, bit, carveDm) => {
+      const r2 = halfW * halfW;
+      let count = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x1, z1] = pts[i];
+        const [x2, z2] = pts[i + 1];
+        const c0 = Math.max(0, Math.floor((Math.min(x1, x2) - halfW - minX) / cellW));
+        const c1 = Math.min(SIM_COLS - 1, Math.floor((Math.max(x1, x2) + halfW - minX) / cellW));
+        const r0 = Math.max(0, Math.floor((Math.min(z1, z2) - halfW - minZ) / cellH));
+        const r1 = Math.min(SIM_ROWS - 1, Math.floor((Math.max(z1, z2) + halfW - minZ) / cellH));
+        for (let r = r0; r <= r1; r++) {
+          const pz = minZ + (r + 0.5) * cellH;
+          for (let c = c0; c <= c1; c++) {
+            const px = minX + (c + 0.5) * cellW;
+            if (distToSegmentSq(px, pz, x1, z1, x2, z2) <= r2) {
+              const idx = r * SIM_COLS + c;
+              if ((mask[idx] & 2) !== 0) continue;
+              if ((mask[idx] & bit) === 0) {
+                mask[idx] |= bit;
+                mdtDm[idx] = Math.max(1, mdtDm[idx] - carveDm);
+                count++;
+              }
+            }
+          }
+        }
+      }
+      return count;
+    };
+
+    for (const el of ww.elements || []) {
+      if (el.type !== 'way' || !el.nodes || el.nodes.length < 2) continue;
+      const pts = el.nodes.map((id) => nodes.get(id)).filter(Boolean);
+      if (pts.length < 2) continue;
+      if (el.tags?.waterway) {
+        waterwayCells += carvePolyline(pts, 6.0, 8, 8); // bit 3 = waterway, carve 0.8m bed
+      }
+      if (el.tags?.tunnel === 'yes' && el.tags?.highway) {
+        underpassCells += carvePolyline(pts, 5.5, 16, 15); // bit 4 = underpass, carve 1.5m depression
       }
     }
   }
@@ -295,7 +374,7 @@ async function main() {
           buildings: 'Catastro INSPIRE 08171 + OSM',
           roads: 'OpenStreetMap',
         },
-        stats: { bldgCells, roadCells, vegCells, seaCells },
+        stats: { bldgCells, roadCells, vegCells, seaCells, waterwayCells, underpassCells },
       },
       null,
       2,

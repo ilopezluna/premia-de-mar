@@ -1,6 +1,8 @@
 export const SIM_MASK_BUILDING = 1;
 export const SIM_MASK_SEA = 2;
 export const SIM_MASK_ROAD = 4;
+export const SIM_MASK_WATERWAY = 8;
+export const SIM_MASK_UNDERPASS = 16;
 
 export interface SimLayersMeta {
   cols: number;
@@ -28,6 +30,8 @@ export interface SimCellSample {
   isBuilding: boolean;
   isSea: boolean;
   isRoad: boolean;
+  isWaterway: boolean;
+  isUnderpass: boolean;
 }
 
 export interface SimLayers {
@@ -79,6 +83,8 @@ export function parseSimLayers(meta: SimLayersMeta, buffer: ArrayBuffer): SimLay
       isBuilding: (m & SIM_MASK_BUILDING) !== 0,
       isSea: (m & SIM_MASK_SEA) !== 0,
       isRoad: (m & SIM_MASK_ROAD) !== 0,
+      isWaterway: (m & SIM_MASK_WATERWAY) !== 0,
+      isUnderpass: (m & SIM_MASK_UNDERPASS) !== 0,
     };
   }
 

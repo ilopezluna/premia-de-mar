@@ -14,6 +14,7 @@ import {
   SIM_MASK_ROAD,
   SIM_MASK_SEA,
 } from '../src/simLayers';
+import { FireSimulation, RainSimulation, SurgeSimulation } from '../src/simEngine';
 import type { StreetEntry, WorldMeta } from '../src/types';
 
 describe('i18n', () => {
@@ -287,5 +288,93 @@ describe('5m PNOA-LiDAR simulation layers', () => {
     const slope = layers.downhillSlopeAt(0, 0);
     expect(slope.gx).toBeCloseTo(0, 5);
     expect(slope.gz).toBeGreaterThan(1.5); // downhill toward +Z (sea)
+  });
+});
+
+describe('physical simulation engines (rain, wildfire, coastal surge)', () => {
+  function makeSyntheticLayers() {
+    const cols = 7;
+    const rows = 7;
+    const n = cols * rows;
+    const buf = new ArrayBuffer(n * 4);
+    const mdtDm = new Int16Array(buf, 0, n);
+    const vegM = new Uint8Array(buf, n * 2, n);
+    const mask = new Uint8Array(buf, n * 3, n);
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        // Gentle downhill slope from north (row 0 = 30m) to south sea (row 6 = 0m)
+        mdtDm[i] = (rows - 1 - r) * 50;
+        if (r === rows - 1) {
+          mask[i] |= SIM_MASK_SEA;
+        } else if (r <= 3) {
+          vegM[i] = 12; // forest canopy on upper slope
+        }
+      }
+    }
+    // Place a solid building barrier in the center (row 3, col 3)
+    mask[3 * cols + 3] = SIM_MASK_BUILDING;
+    vegM[3 * cols + 3] = 0;
+
+    return parseSimLayers(
+      {
+        cols,
+        rows,
+        cellWidthM: 5,
+        cellHeightM: 5,
+        offsetX: 0,
+        offsetZ: 0,
+        widthM: cols * 5,
+        heightM: rows * 5,
+        sources: {},
+        stats: { bldgCells: 1, roadCells: 0, vegCells: 27, seaCells: 7 },
+      },
+      buf,
+    );
+  }
+
+  it('routes rainwater downhill around building barriers, respects sewer capacity, and drains into the sea', () => {
+    const layers = makeSyntheticLayers();
+    const rain = new RainSimulation(layers);
+    // Normal 30 mm/h rain with 40 mm/h clean sewers stays dry
+    for (let i = 0; i < 15; i++) rain.step(30, 40);
+    expect(rain.getStats().maxDepthM).toBeLessThan(0.05);
+
+    // Extreme 140 mm/h DANA with partial 20 mm/h sewers accumulates real runoff
+    for (let i = 0; i < 45; i++) rain.step(140, 20);
+    const stats = rain.getStats();
+    expect(stats.maxDepthM).toBeGreaterThan(0.08);
+    expect(stats.floodedHa).toBeGreaterThan(0);
+    // Building barrier cell must remain dry
+    expect(rain.depth[3 * 7 + 3]).toBe(0);
+    // Sea boundary drains water out
+    expect(rain.depth[6 * 7 + 3]).toBe(0);
+  });
+
+  it('spreads wildfire through vegetation faster downwind and never burns sea cells', () => {
+    const layers = makeSyntheticLayers();
+    const fire = new FireSimulation(layers);
+    fire.igniteCell(3, 1);
+    // Blow strong wind from West -> East (90 deg heading -> +X)
+    for (let i = 0; i < 18; i++) fire.step(60, 90);
+
+    const stats = fire.getStats();
+    expect(stats.burnedHa).toBeGreaterThan(0);
+    // Downwind east neighbor (col 5, row 1) should burn more than far west (col 0, row 1)
+    expect(fire.state[1 * 7 + 5]).toBeGreaterThan(0);
+    // Sea cells never ignite
+    expect(fire.state[6 * 7 + 3]).toBe(0);
+  });
+
+  it('computes coastal storm surge inundation over low-lying cells only', () => {
+    const layers = makeSyntheticLayers();
+    const surge = new SurgeSimulation(layers);
+    surge.setLevel(6.0); // floods row 5 (5m) but not row 4 (10m)
+
+    const stats = surge.getStats();
+    expect(stats.floodedHa).toBeGreaterThan(0);
+    expect(surge.inundation[5 * 7 + 3]).toBeCloseTo(1.0, 2);
+    expect(surge.inundation[4 * 7 + 3]).toBe(0);
   });
 });

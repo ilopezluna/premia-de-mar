@@ -41,6 +41,10 @@
 
       <!-- Top-right: Utility bar -->
       <div class="hud-top-right">
+        <button id="btn-sim" class="hud-pill" type="button" aria-expanded="false">
+          <span class="btn-icon" data-icon="waves"></span>
+          <span class="pill-label" data-i18n="sim.button">Simulacions</span>
+        </button>
         <button id="btn-time" class="hud-pill" type="button" aria-expanded="false">
           <span class="btn-icon" data-icon="sun"></span>
           <span id="time-label" class="pill-label">Hora daurada</span>
@@ -60,6 +64,79 @@
           <span class="btn-icon" data-icon="maximize"></span>
         </button>
       </div>
+
+      <!-- Simulations popover (5m PNOA-LiDAR physical simulations) -->
+      <aside id="sim-panel" class="popover-panel sim-panel hidden" aria-label="Simulacions 3D">
+        <div class="popover-header">
+          <span data-i18n="sim.heading">Simulacions (MDT 5 m)</span>
+          <div class="sim-actions">
+            <button id="sim-play" class="mini-pill" type="button">Pausa</button>
+            <button id="sim-reset" class="mini-pill" type="button">Reinicia</button>
+          </div>
+        </div>
+        <div class="sim-tabs">
+          <button class="sim-tab active" data-sim-tab="rain" type="button" data-i18n="sim.rain">Pluja / Rieres</button>
+          <button class="sim-tab" data-sim-tab="fire" type="button" data-i18n="sim.fire">Incendi</button>
+          <button class="sim-tab" data-sim-tab="surge" type="button" data-i18n="sim.surge">Temporal mar</button>
+        </div>
+
+        <div data-sim-pane="rain" class="sim-pane">
+          <div class="sim-label-row">
+            <span data-i18n="sim.rainIntensity">Intensitat de pluja</span>
+            <span id="sim-rain-val" class="mono">120 mm/h</span>
+          </div>
+          <input id="sim-rain-slider" type="range" min="20" max="200" step="10" value="120" />
+          <div class="sim-label-row">
+            <span data-i18n="sim.sewer">Clavegueram</span>
+            <select id="sim-sewer-select" class="sim-select">
+              <option value="40">Òptim (40 mm/h)</option>
+              <option value="20" selected>Parcial / sauló (20 mm/h)</option>
+              <option value="0">Col·lapsat (0 mm/h)</option>
+            </select>
+          </div>
+          <div class="sim-presets">
+            <button class="mini-pill" data-rain-preset="30,40" type="button">Pluja normal</button>
+            <button class="mini-pill" data-rain-preset="120,20" type="button">12 Oct 2016</button>
+            <button class="mini-pill" data-rain-preset="160,0" type="button">DANA extrema</button>
+          </div>
+        </div>
+
+        <div data-sim-pane="fire" class="sim-pane hidden">
+          <div class="sim-label-row">
+            <span data-i18n="sim.windSpeed">Vent</span>
+            <span id="sim-wind-val" class="mono">35 km/h</span>
+          </div>
+          <input id="sim-wind-slider" type="range" min="0" max="80" step="5" value="35" />
+          <div class="sim-label-row">
+            <span data-i18n="sim.windDir">Direcció</span>
+            <select id="sim-wind-dir" class="sim-select">
+              <option value="180">Tramuntana (N → S)</option>
+              <option value="225">Gregal (NE → SO)</option>
+              <option value="270">Llevant (E → O)</option>
+              <option value="45">Garbí (SO → NE)</option>
+              <option value="135">Mestral (NO → SE)</option>
+            </select>
+          </div>
+          <button id="sim-ignite-default" class="sim-ignite-btn" type="button" data-i18n="sim.ignite">
+            Encén focus a la Serralada (o doble clic al mapa)
+          </button>
+        </div>
+
+        <div data-sim-pane="surge" class="sim-pane hidden">
+          <div class="sim-label-row">
+            <span data-i18n="sim.seaRise">Pujada del nivell del mar</span>
+            <span id="sim-surge-val" class="mono">+2.2 m</span>
+          </div>
+          <input id="sim-surge-slider" type="range" min="0" max="5" step="0.2" value="2.2" />
+          <div class="sim-presets">
+            <button class="mini-pill" data-surge-preset="2.2" type="button">Glòria 2020 (+2,2 m)</button>
+            <button class="mini-pill" data-surge-preset="4.0" type="button">Extrem (+4,0 m)</button>
+          </div>
+        </div>
+
+        <div id="sim-stats" class="sim-stats mono">—</div>
+        <div id="sim-status" class="sim-status">Prem per carregar capes 5 m…</div>
+      </aside>
 
       <!-- Time of day & weather popover -->
       <aside id="time-panel" class="popover-panel hidden" aria-label="Hora del dia i temps">

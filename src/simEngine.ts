@@ -1,0 +1,494 @@
+import {
+  SIM_MASK_BUILDING,
+  SIM_MASK_ROAD,
+  SIM_MASK_SEA,
+  SIM_MASK_UNDERPASS,
+  SIM_MASK_WATERWAY,
+  type SimLayers,
+} from './simLayers';
+
+export interface RainStats {
+  maxDepthM: number;
+  floodedHa: number;
+  simMinutes: number;
+  ticks: number;
+}
+
+export interface FireStats {
+  burningHa: number;
+  burnedHa: number;
+  buildingsAtRisk: number;
+  ticks: number;
+}
+
+export interface SurgeStats {
+  levelM: number;
+  floodedHa: number;
+  affectedBuildingCells: number;
+}
+
+const NB_DR = [-1, 1, 0, 0, -1, -1, 1, 1];
+const NB_DC = [0, 0, -1, 1, -1, 1, -1, 1];
+const NB_DIST = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
+
+export class RainSimulation {
+  readonly layers: SimLayers;
+  readonly depth: Float32Array;
+  private readonly next: Float32Array;
+  private readonly elevM: Float32Array;
+  private ticks = 0;
+
+  constructor(layers: SimLayers) {
+    this.layers = layers;
+    const n = layers.meta.cols * layers.meta.rows;
+    this.depth = new Float32Array(n);
+    this.next = new Float32Array(n);
+    this.elevM = new Float32Array(n);
+    for (let i = 0; i < n; i++) this.elevM[i] = layers.mdtDm[i] * 0.1;
+  }
+
+  reset() {
+    this.depth.fill(0);
+    this.next.fill(0);
+    this.ticks = 0;
+  }
+
+  /**
+   * Advance 1 simulated minute of rainfall & surface runoff.
+   * @param rainMmPerHour Rainfall intensity in mm/h (e.g. 30 normal, 120 Oct-2016 DANA)
+   * @param sewerCapacityMmH Municipal storm-sewer intake on urban streets in mm/h (40 optimal, 20 partial, 0 collapsed)
+   */
+  step(rainMmPerHour: number, sewerCapacityMmH = 20) {
+    const { cols, rows } = this.layers.meta;
+    const mask = this.layers.mask;
+    const veg = this.layers.vegM;
+    const elev = this.elevM;
+    const depth = this.depth;
+    const next = this.next;
+
+    // Exact physical rainfall per simulated minute (m/min)
+    const addM = Math.max(0, rainMmPerHour) / 60000;
+    const sewerDrainM = Math.max(0, sewerCapacityMmH) / 60000;
+    // Permeable soil infiltration rates (m/min): forest ~32 mm/h, open soil ~18 mm/h, riera bed ~6 mm/h
+    const forestInfil = 32 / 60000;
+    const soilInfil = 18 / 60000;
+    const waterwayInfil = 6 / 60000;
+
+    // 1. Add net rainfall minus soil infiltration / municipal sewer intake
+    for (let i = 0; i < depth.length; i++) {
+      const m = mask[i];
+      if ((m & (SIM_MASK_BUILDING | SIM_MASK_SEA)) !== 0) {
+        depth[i] = 0;
+        continue;
+      }
+      let sink = soilInfil;
+      if ((m & SIM_MASK_WATERWAY) !== 0) {
+        sink = waterwayInfil;
+      } else if ((m & SIM_MASK_UNDERPASS) !== 0) {
+        // Underpasses clog first and sit below gravity drainage
+        sink = sewerDrainM * 0.35;
+      } else if ((m & SIM_MASK_ROAD) !== 0) {
+        // Paved urban street drained by municipal storm sewers (embornals)
+        sink = sewerDrainM;
+      } else if (veg[i] > 0) {
+        sink = forestInfil;
+      }
+      const d = depth[i] + addM - sink;
+      depth[i] = d > 0 ? d : 0;
+    }
+
+    // 2. Run 3 fast hydraulic flow-routing sub-steps per simulated minute so mountain runoff reaches rieres & streets smoothly
+    for (let sub = 0; sub < 3; sub++) {
+      next.set(depth);
+      for (let r = 1; r < rows - 1; r++) {
+        const rowOff = r * cols;
+        for (let c = 1; c < cols - 1; c++) {
+          const i = rowOff + c;
+          const d = depth[i];
+          if (d <= 0.0005) continue;
+          const m = mask[i];
+          if ((m & (SIM_MASK_BUILDING | SIM_MASK_SEA)) !== 0) {
+            next[i] = 0;
+            continue;
+          }
+
+          const head = elev[i] + d;
+          let sumSlope = 0;
+          let s0 = 0;
+          let s1 = 0;
+          let s2 = 0;
+          let s3 = 0;
+          const iN = i - cols;
+          const iS = i + cols;
+          const iW = i - 1;
+          const iE = i + 1;
+
+          if ((mask[iN] & SIM_MASK_BUILDING) === 0) {
+            const diff = head - (elev[iN] + depth[iN]);
+            if (diff > 0) { s0 = diff; sumSlope += diff; }
+          }
+          if ((mask[iS] & SIM_MASK_BUILDING) === 0) {
+            const diff = head - (elev[iS] + depth[iS]);
+            if (diff > 0) { s1 = diff; sumSlope += diff; }
+          }
+          if ((mask[iW] & SIM_MASK_BUILDING) === 0) {
+            const diff = head - (elev[iW] + depth[iW]);
+            if (diff > 0) { s2 = diff; sumSlope += diff; }
+          }
+          if ((mask[iE] & SIM_MASK_BUILDING) === 0) {
+            const diff = head - (elev[iE] + depth[iE]);
+            if (diff > 0) { s3 = diff; sumSlope += diff; }
+          }
+
+          if (sumSlope > 0) {
+            // Waterways & paved roads convey water faster (lower Manning roughness) than vegetated soil
+            const mobility = (m & (SIM_MASK_WATERWAY | SIM_MASK_ROAD)) !== 0 ? 0.62 : 0.44;
+            const outflow = Math.min(d * mobility, sumSlope * 0.35);
+            const inv = outflow / sumSlope;
+            next[i] -= outflow;
+            if (s0 > 0 && (mask[iN] & SIM_MASK_SEA) === 0) next[iN] += s0 * inv;
+            if (s1 > 0 && (mask[iS] & SIM_MASK_SEA) === 0) next[iS] += s1 * inv;
+            if (s2 > 0 && (mask[iW] & SIM_MASK_SEA) === 0) next[iW] += s2 * inv;
+            if (s3 > 0 && (mask[iE] & SIM_MASK_SEA) === 0) next[iE] += s3 * inv;
+          }
+        }
+      }
+      for (let i = 0; i < depth.length; i++) {
+        depth[i] = next[i] > 0 ? Math.min(5.0, next[i]) : 0;
+      }
+    }
+
+    this.ticks++;
+  }
+
+  getStats(): RainStats {
+    const cellHa = (this.layers.meta.cellWidthM * this.layers.meta.cellHeightM) / 10000;
+    let maxDepthM = 0;
+    let wetCells = 0;
+    for (let i = 0; i < this.depth.length; i++) {
+      const d = this.depth[i];
+      if (d > maxDepthM) maxDepthM = d;
+      if (d >= 0.08) wetCells++; // significant surface flooding (>= 8cm)
+    }
+    return {
+      maxDepthM: Math.round(maxDepthM * 100) / 100,
+      floodedHa: Math.round(wetCells * cellHa * 100) / 100,
+      simMinutes: this.ticks,
+      ticks: this.ticks,
+    };
+  }
+
+  writeRgba(out: Uint8Array) {
+    const depth = this.depth;
+    for (let i = 0; i < depth.length; i++) {
+      const d = depth[i];
+      const o = i * 4;
+      if (d < 0.04) {
+        out[o + 3] = 0;
+        continue;
+      }
+      if (d < 0.22) {
+        const t = (d - 0.04) / 0.18;
+        out[o] = Math.round(56 - t * 24);
+        out[o + 1] = Math.round(189 - t * 55);
+        out[o + 2] = Math.round(248 - t * 18);
+        out[o + 3] = Math.round(95 + t * 80);
+      } else if (d < 0.65) {
+        const t = (d - 0.22) / 0.43;
+        out[o] = Math.round(32 - t * 8);
+        out[o + 1] = Math.round(134 - t * 72);
+        out[o + 2] = Math.round(230 - t * 30);
+        out[o + 3] = Math.round(175 + t * 50);
+      } else {
+        out[o] = 35;
+        out[o + 1] = 48;
+        out[o + 2] = 168;
+        out[o + 3] = 238;
+      }
+    }
+  }
+}
+
+export class FireSimulation {
+  readonly layers: SimLayers;
+  // 0 = unburned, (0..1) = actively burning front, >= 1 = burned scar
+  readonly state: Float32Array;
+  private readonly heat: Float32Array;
+  private readonly elevM: Float32Array;
+  private ticks = 0;
+
+  constructor(layers: SimLayers) {
+    this.layers = layers;
+    const n = layers.meta.cols * layers.meta.rows;
+    this.state = new Float32Array(n);
+    this.heat = new Float32Array(n);
+    this.elevM = new Float32Array(n);
+    for (let i = 0; i < n; i++) this.elevM[i] = layers.mdtDm[i] * 0.1;
+  }
+
+  reset() {
+    this.state.fill(0);
+    this.heat.fill(0);
+    this.ticks = 0;
+  }
+
+  igniteCell(col: number, row: number): boolean {
+    const { cols, rows } = this.layers.meta;
+    const mask = this.layers.mask;
+    const veg = this.layers.vegM;
+
+    let bestC = -1;
+    let bestR = -1;
+    let bestD = Infinity;
+    for (let dr = -10; dr <= 10; dr++) {
+      const r = row + dr;
+      if (r < 1 || r >= rows - 1) continue;
+      for (let dc = -10; dc <= 10; dc++) {
+        const c = col + dc;
+        if (c < 1 || c >= cols - 1) continue;
+        const i = r * cols + c;
+        if ((mask[i] & SIM_MASK_SEA) === 0 && veg[i] > 0) {
+          const d = dr * dr + dc * dc;
+          if (d < bestD) {
+            bestD = d;
+            bestC = c;
+            bestR = r;
+          }
+        }
+      }
+    }
+    if (bestC < 0) return false;
+
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const r = bestR + dr;
+        const c = bestC + dc;
+        if (r > 0 && r < rows - 1 && c > 0 && c < cols - 1) {
+          const i = r * cols + c;
+          if ((mask[i] & SIM_MASK_SEA) === 0 && veg[i] > 0 && this.state[i] === 0) {
+            this.state[i] = 0.25;
+            this.heat[i] = 1.0;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  igniteAt(x: number, z: number): boolean {
+    const { col, row } = this.layers.worldToCell(x, z);
+    return this.igniteCell(col, row);
+  }
+
+  step(windKmh: number, windHeadingDeg: number) {
+    const { cols, rows } = this.layers.meta;
+    const mask = this.layers.mask;
+    const veg = this.layers.vegM;
+    const elev = this.elevM;
+    const state = this.state;
+    const heat = this.heat;
+
+    const rad = (windHeadingDeg * Math.PI) / 180;
+    const wx = Math.sin(rad);
+    const wz = -Math.cos(rad);
+    const windStrength = Math.min(1.6, Math.max(0, windKmh) / 45);
+
+    for (let r = 1; r < rows - 1; r++) {
+      const rowOff = r * cols;
+      for (let c = 1; c < cols - 1; c++) {
+        const i = rowOff + c;
+        const s = state[i];
+        if (s <= 0 || s >= 1.0) continue;
+
+        const baseElev = elev[i];
+        const intensity = Math.sin(s * Math.PI);
+
+        for (let k = 0; k < 8; k++) {
+          const nr = r + NB_DR[k];
+          const nc = c + NB_DC[k];
+          const ni = nr * cols + nc;
+          if (state[ni] > 0) continue;
+          const nm = mask[ni];
+          if ((nm & SIM_MASK_SEA) !== 0) continue;
+
+          const v = veg[ni];
+          let fuel = 0;
+          if (v > 0) {
+            fuel = 0.65 + Math.min(20, v) * 0.04;
+          } else if ((nm & SIM_MASK_BUILDING) !== 0) {
+            fuel = 0.16;
+          } else if ((nm & SIM_MASK_ROAD) !== 0) {
+            fuel = 0.03; // paved road / C-32 firebreak
+          } else {
+            fuel = 0.24; // dry Mediterranean scrub/undergrowth (matollar)
+          }
+
+          const dist = NB_DIST[k];
+          const dx = NB_DC[k] / dist;
+          const dz = NB_DR[k] / dist;
+          const windDot = dx * wx + dz * wz;
+          const windFactor = Math.max(0.25, 1.0 + windDot * windStrength * 1.25);
+
+          const slope = (elev[ni] - baseElev) / (dist * this.layers.meta.cellWidthM);
+          const slopeFactor = Math.max(0.55, Math.min(2.2, 1.0 + slope * 1.8));
+
+          heat[ni] += (0.62 * intensity * fuel * windFactor * slopeFactor) / dist;
+        }
+      }
+    }
+
+    for (let i = 0; i < state.length; i++) {
+      if (state[i] > 0 && state[i] < 1.0) {
+        state[i] = Math.min(1.0, state[i] + 0.055);
+      } else if (state[i] === 0 && heat[i] >= 1.0) {
+        state[i] = 0.08;
+      }
+    }
+    this.ticks++;
+  }
+
+  getStats(): FireStats {
+    const cellHa = (this.layers.meta.cellWidthM * this.layers.meta.cellHeightM) / 10000;
+    const mask = this.layers.mask;
+    let burning = 0;
+    let burned = 0;
+    let bldgRisk = 0;
+    for (let i = 0; i < this.state.length; i++) {
+      const s = this.state[i];
+      if (s > 0) {
+        if (s < 1.0) burning++;
+        burned++;
+        if ((mask[i] & SIM_MASK_BUILDING) !== 0) bldgRisk++;
+      }
+    }
+    return {
+      burningHa: Math.round(burning * cellHa * 100) / 100,
+      burnedHa: Math.round(burned * cellHa * 100) / 100,
+      buildingsAtRisk: bldgRisk,
+      ticks: this.ticks,
+    };
+  }
+
+  writeRgba(out: Uint8Array) {
+    const state = this.state;
+    for (let i = 0; i < state.length; i++) {
+      const s = state[i];
+      const o = i * 4;
+      if (s <= 0) {
+        out[o + 3] = 0;
+        continue;
+      }
+      if (s < 0.45) {
+        const t = s / 0.45;
+        out[o] = 255;
+        out[o + 1] = Math.round(220 - t * 125);
+        out[o + 2] = Math.round(45 - t * 35);
+        out[o + 3] = 238;
+      } else if (s < 0.9) {
+        const t = (s - 0.45) / 0.45;
+        out[o] = Math.round(255 - t * 185);
+        out[o + 1] = Math.round(95 - t * 65);
+        out[o + 2] = Math.round(12 + t * 16);
+        out[o + 3] = Math.round(230 - t * 45);
+      } else {
+        out[o] = 34;
+        out[o + 1] = 30;
+        out[o + 2] = 28;
+        out[o + 3] = 175;
+      }
+    }
+  }
+}
+
+export class SurgeSimulation {
+  readonly layers: SimLayers;
+  readonly inundation: Float32Array;
+  private levelM = 0;
+  private affectedBldgs = 0;
+  private floodedCells = 0;
+
+  constructor(layers: SimLayers) {
+    this.layers = layers;
+    this.inundation = new Float32Array(layers.meta.cols * layers.meta.rows);
+  }
+
+  setLevel(levelM: number) {
+    this.levelM = Math.max(0, levelM);
+    this.inundation.fill(0);
+    this.affectedBldgs = 0;
+    this.floodedCells = 0;
+    if (this.levelM <= 0.01) return;
+
+    const { cols, rows } = this.layers.meta;
+    const mdtDm = this.layers.mdtDm;
+    const mask = this.layers.mask;
+    const visited = new Uint8Array(cols * rows);
+    const bldgHit = new Uint8Array(cols * rows);
+    const queue = new Int32Array(cols * rows);
+    let head = 0;
+    let tail = 0;
+
+    for (let i = 0; i < cols * rows; i++) {
+      if ((mask[i] & SIM_MASK_SEA) !== 0) {
+        visited[i] = 1;
+        queue[tail++] = i;
+      }
+    }
+
+    const levelDm = Math.round(this.levelM * 10);
+    while (head < tail) {
+      const idx = queue[head++];
+      const r = (idx / cols) | 0;
+      const c = idx - r * cols;
+
+      for (let k = 0; k < 4; k++) {
+        const nr = r + NB_DR[k];
+        const nc = c + NB_DC[k];
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        const ni = nr * cols + nc;
+        if (visited[ni]) continue;
+
+        if (mdtDm[ni] <= levelDm) {
+          visited[ni] = 1;
+          if ((mask[ni] & SIM_MASK_BUILDING) !== 0) {
+            if (!bldgHit[ni]) {
+              bldgHit[ni] = 1;
+              this.affectedBldgs++;
+            }
+          }
+          if ((mask[ni] & SIM_MASK_SEA) === 0) {
+            this.inundation[ni] = (levelDm - mdtDm[ni]) * 0.1;
+            this.floodedCells++;
+          }
+          queue[tail++] = ni;
+        }
+      }
+    }
+  }
+
+  getStats(): SurgeStats {
+    const cellHa = (this.layers.meta.cellWidthM * this.layers.meta.cellHeightM) / 10000;
+    return {
+      levelM: this.levelM,
+      floodedHa: Math.round(this.floodedCells * cellHa * 100) / 100,
+      affectedBuildingCells: this.affectedBldgs,
+    };
+  }
+
+  writeRgba(out: Uint8Array) {
+    const inun = this.inundation;
+    for (let i = 0; i < inun.length; i++) {
+      const d = inun[i];
+      const o = i * 4;
+      if (d <= 0.01) {
+        out[o + 3] = 0;
+        continue;
+      }
+      const t = Math.min(1, d / 2.5);
+      out[o] = Math.round(14 - t * 6);
+      out[o + 1] = Math.round(165 - t * 90);
+      out[o + 2] = Math.round(233 - t * 68);
+      out[o + 3] = Math.round(145 + t * 75);
+    }
+  }
+}

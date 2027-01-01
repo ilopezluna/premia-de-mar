@@ -1,0 +1,281 @@
+import * as THREE from 'three';
+import { FireSimulation, RainSimulation, SurgeSimulation } from './simEngine';
+import { loadSimLayers, type SimLayers } from './simLayers';
+import type { TerrainSampler } from './terrain';
+
+export type SimMode = 'rain' | 'fire' | 'surge';
+
+export interface SimController {
+  isOpen: () => boolean;
+  setOpen: (open: boolean) => void;
+  update: (dt: number) => void;
+  handleGroundClick: (worldX: number, worldZ: number) => boolean;
+}
+
+export function mountSimulations(
+  scene: THREE.Scene,
+  terrain: TerrainSampler,
+  onFlyTo: (x: number, z: number, camOffset: [number, number, number]) => void,
+): SimController {
+  let open = false;
+  let mode: SimMode = 'rain';
+  let running = true;
+  let loading = false;
+  let layers: SimLayers | null = null;
+  let rainSim: RainSimulation | null = null;
+  let fireSim: FireSimulation | null = null;
+  let surgeSim: SurgeSimulation | null = null;
+
+  let rgba: Uint8Array | null = null;
+  let texture: THREE.DataTexture | null = null;
+  let overlayMesh: THREE.Mesh | null = null;
+  let surgeWaterMesh: THREE.Mesh | null = null;
+  let accum = 0;
+
+  let rainIntensity = 120; // mm/h (12 Oct 2016 benchmark default)
+  let sewerCapacity = 20; // mm/h (partial clogging)
+  let windKmh = 35;
+  let windDeg = 180; // Tramuntana blowing North -> South (toward town/sea)
+  let surgeLevel = 2.2; // meters (Temporal Glòria 2020 run-up)
+
+  const btnSim = document.getElementById('btn-sim')!;
+  const panel = document.getElementById('sim-panel')!;
+  const tabs = panel.querySelectorAll<HTMLButtonElement>('[data-sim-tab]');
+  const panes = panel.querySelectorAll<HTMLElement>('[data-sim-pane]');
+  const statusEl = document.getElementById('sim-status')!;
+  const statsEl = document.getElementById('sim-stats')!;
+  const playBtn = document.getElementById('sim-play')!;
+  const resetBtn = document.getElementById('sim-reset')!;
+  const igniteBtn = document.getElementById('sim-ignite-default')!;
+
+  const rainSlider = document.getElementById('sim-rain-slider') as HTMLInputElement;
+  const rainVal = document.getElementById('sim-rain-val')!;
+  const sewerSelect = document.getElementById('sim-sewer-select') as HTMLSelectElement;
+  const windSlider = document.getElementById('sim-wind-slider') as HTMLInputElement;
+  const windVal = document.getElementById('sim-wind-val')!;
+  const windDirSelect = document.getElementById('sim-wind-dir') as HTMLSelectElement;
+  const surgeSlider = document.getElementById('sim-surge-slider') as HTMLInputElement;
+  const surgeVal = document.getElementById('sim-surge-val')!;
+
+  async function ensureLoaded() {
+    if (layers || loading) return;
+    loading = true;
+    statusEl.textContent = 'Carregant capes PNOA-LiDAR a 5 m…';
+    try {
+      layers = await loadSimLayers('./world');
+      rainSim = new RainSimulation(layers);
+      fireSim = new FireSimulation(layers);
+      surgeSim = new SurgeSimulation(layers);
+
+      const { cols, rows, widthM, heightM, offsetX, offsetZ } = layers.meta;
+      rgba = new Uint8Array(cols * rows * 4);
+      texture = new THREE.DataTexture(rgba, cols, rows, THREE.RGBAFormat);
+      // flipY = true aligns row 0 (North) with PlaneGeometry v=1 (North)
+      texture.flipY = true;
+      texture.magFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearFilter;
+      texture.needsUpdate = true;
+
+      const geo = new THREE.PlaneGeometry(widthM, heightM, 180, 145);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setY(i, terrain.heightAt(pos.getX(i) + offsetX, pos.getZ(i) + offsetZ) + 0.42);
+      }
+      const mat = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      });
+      overlayMesh = new THREE.Mesh(geo, mat);
+      overlayMesh.position.set(offsetX, 0, offsetZ);
+      overlayMesh.visible = open && mode !== 'surge';
+      overlayMesh.renderOrder = 3;
+      scene.add(overlayMesh);
+
+      // True 3D rising water plane for coastal storm surge (physically submerges beaches, marina, rail & ground floors)
+      const surgeGeo = new THREE.PlaneGeometry(widthM, heightM);
+      surgeGeo.rotateX(-Math.PI / 2);
+      const surgeMat = new THREE.MeshStandardMaterial({
+        color: 0x0b74b8,
+        roughness: 0.18,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      surgeWaterMesh = new THREE.Mesh(surgeGeo, surgeMat);
+      surgeWaterMesh.position.set(offsetX, surgeLevel, offsetZ);
+      surgeWaterMesh.visible = open && mode === 'surge' && surgeLevel > 0.05;
+      surgeWaterMesh.renderOrder = 4;
+      scene.add(surgeWaterMesh);
+
+      surgeSim.setLevel(surgeLevel);
+      statusEl.textContent = 'MDT 5 m + vegetació + obstacles actius';
+      refreshVisual();
+    } catch (err) {
+      statusEl.textContent = 'Error carregant capes de simulació';
+      console.error(err);
+    } finally {
+      loading = false;
+    }
+  }
+
+  function refreshVisual() {
+    if (!rgba || !texture || !rainSim || !fireSim || !surgeSim) return;
+    if (mode === 'rain') {
+      rainSim.writeRgba(rgba);
+      const s = rainSim.getStats();
+      statsEl.textContent = `t=${s.simMinutes} min · Màx: ${s.maxDepthM.toFixed(2)} m · Negat (>8cm): ${s.floodedHa.toFixed(1)} ha`;
+    } else if (mode === 'fire') {
+      fireSim.writeRgba(rgba);
+      const s = fireSim.getStats();
+      statsEl.textContent = `Crema: ${s.burningHa.toFixed(1)} ha · Total: ${s.burnedHa.toFixed(1)} ha · Edificis risc: ${s.buildingsAtRisk}`;
+    } else {
+      const s = surgeSim.getStats();
+      if (surgeWaterMesh) surgeWaterMesh.position.y = surgeLevel;
+      statsEl.textContent = `Nivell +${s.levelM.toFixed(1)} m · Costa inundada: ${s.floodedHa.toFixed(1)} ha · Cel·les edifici: ${s.affectedBuildingCells}`;
+    }
+    if (overlayMesh) overlayMesh.visible = open && mode !== 'surge';
+    if (surgeWaterMesh) surgeWaterMesh.visible = open && mode === 'surge' && surgeLevel > 0.05;
+    texture.needsUpdate = true;
+  }
+
+  function setMode(next: SimMode) {
+    mode = next;
+    tabs.forEach((b) => b.classList.toggle('active', b.dataset.simTab === next));
+    panes.forEach((p) => p.classList.toggle('hidden', p.dataset.simPane !== next));
+    playBtn.classList.toggle('hidden', next === 'surge');
+    if (next === 'surge' && surgeSim) {
+      surgeSim.setLevel(surgeLevel);
+      onFlyTo(40, 480, [-260, 210, 420]);
+    } else if (next === 'fire') {
+      onFlyTo(-150, -750, [-420, 360, 560]);
+    }
+    refreshVisual();
+  }
+
+  function setOpen(next: boolean) {
+    open = next;
+    panel.classList.toggle('hidden', !open);
+    btnSim.classList.toggle('active', open);
+    btnSim.setAttribute('aria-expanded', String(open));
+    if (overlayMesh) overlayMesh.visible = open && mode !== 'surge';
+    if (surgeWaterMesh) surgeWaterMesh.visible = open && mode === 'surge' && surgeLevel > 0.05;
+    if (open) {
+      void ensureLoaded();
+    }
+  }
+
+  tabs.forEach((b) => {
+    b.addEventListener('click', () => setMode(b.dataset.simTab as SimMode));
+  });
+
+  playBtn.addEventListener('click', () => {
+    running = !running;
+    playBtn.textContent = running ? 'Pausa' : 'Reprodueix';
+  });
+
+  resetBtn.addEventListener('click', () => {
+    if (mode === 'rain') rainSim?.reset();
+    if (mode === 'fire') fireSim?.reset();
+    if (mode === 'surge') {
+      surgeLevel = 0;
+      surgeSlider.value = '0';
+      surgeVal.textContent = '+0.0 m';
+      surgeSim?.setLevel(0);
+    }
+    refreshVisual();
+  });
+
+  igniteBtn.addEventListener('click', () => {
+    if (!fireSim) return;
+    // Default ignition in the real pine forest on Serralada Litoral slopes above Premià de Dalt
+    fireSim.igniteAt(-180, -1050);
+    running = true;
+    playBtn.textContent = 'Pausa';
+    refreshVisual();
+  });
+
+  rainSlider.addEventListener('input', () => {
+    rainIntensity = Number(rainSlider.value);
+    rainVal.textContent = `${rainIntensity} mm/h`;
+  });
+
+  sewerSelect.addEventListener('change', () => {
+    sewerCapacity = Number(sewerSelect.value);
+  });
+
+  panel.querySelectorAll<HTMLButtonElement>('[data-rain-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [mm, sew] = btn.dataset.rainPreset!.split(',').map(Number);
+      rainIntensity = mm;
+      sewerCapacity = sew;
+      rainSlider.value = String(mm);
+      rainVal.textContent = `${mm} mm/h`;
+      sewerSelect.value = String(sew);
+      rainSim?.reset();
+      running = true;
+      playBtn.textContent = 'Pausa';
+      refreshVisual();
+    });
+  });
+
+  panel.querySelectorAll<HTMLButtonElement>('[data-surge-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      surgeLevel = Number(btn.dataset.surgePreset);
+      surgeSlider.value = String(surgeLevel);
+      surgeVal.textContent = `+${surgeLevel.toFixed(1)} m`;
+      surgeSim?.setLevel(surgeLevel);
+      refreshVisual();
+    });
+  });
+
+  windSlider.addEventListener('input', () => {
+    windKmh = Number(windSlider.value);
+    windVal.textContent = `${windKmh} km/h`;
+  });
+
+  windDirSelect.addEventListener('change', () => {
+    windDeg = Number(windDirSelect.value);
+  });
+
+  surgeSlider.addEventListener('input', () => {
+    surgeLevel = Number(surgeSlider.value);
+    surgeVal.textContent = `+${surgeLevel.toFixed(1)} m`;
+    surgeSim?.setLevel(surgeLevel);
+    refreshVisual();
+  });
+
+  return {
+    isOpen: () => open,
+    setOpen,
+    update(dt: number) {
+      if (!open || !running || !layers) return;
+      if (mode === 'surge') return;
+      accum += dt;
+      if (accum < 0.11) return;
+      accum = 0;
+
+      if (mode === 'rain' && rainSim) {
+        rainSim.step(rainIntensity, sewerCapacity);
+        refreshVisual();
+      } else if (mode === 'fire' && fireSim) {
+        fireSim.step(windKmh, windDeg);
+        refreshVisual();
+      }
+    },
+    handleGroundClick(worldX: number, worldZ: number): boolean {
+      if (!open || mode !== 'fire' || !fireSim) return false;
+      const ok = fireSim.igniteAt(worldX, worldZ);
+      if (ok) {
+        running = true;
+        playBtn.textContent = 'Pausa';
+        refreshVisual();
+      }
+      return ok;
+    },
+  };
+}
