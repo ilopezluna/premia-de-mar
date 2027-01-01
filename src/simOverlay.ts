@@ -30,6 +30,8 @@ export function mountSimulations(
   let texture: THREE.DataTexture | null = null;
   let overlayMesh: THREE.Mesh | null = null;
   let surgeWaterMesh: THREE.Mesh | null = null;
+  let officialRefMesh: THREE.Mesh | null = null;
+  let showOfficialRef = false;
   let accum = 0;
 
   let rainIntensity = 120; // mm/h (12 Oct 2016 benchmark default)
@@ -56,6 +58,7 @@ export function mountSimulations(
   const windDirSelect = document.getElementById('sim-wind-dir') as HTMLSelectElement;
   const surgeSlider = document.getElementById('sim-surge-slider') as HTMLInputElement;
   const surgeVal = document.getElementById('sim-surge-val')!;
+  const officialToggle = document.getElementById('sim-official-toggle') as HTMLInputElement;
 
   async function ensureLoaded() {
     if (layers || loading) return;
@@ -112,6 +115,30 @@ export function mountSimulations(
       surgeWaterMesh.renderOrder = 4;
       scene.add(surgeWaterMesh);
 
+      // Official EU Floods Directive / SNCZI T500 fluvial + T100 marine reference overlay (tinted magenta for visual contrast)
+      const texLoader = new THREE.TextureLoader();
+      const refGroup = new THREE.Group();
+      for (const file of ['./world/aca_t500.png', './world/aca_marina_t100.png']) {
+        const refTex = texLoader.load(file);
+        refTex.colorSpace = THREE.SRGBColorSpace;
+        const refMat = new THREE.MeshBasicMaterial({
+          map: refTex,
+          color: 0xff4fd8,
+          transparent: true,
+          opacity: 0.82,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+        });
+        const m = new THREE.Mesh(geo, refMat);
+        m.position.set(offsetX, 0.2, offsetZ);
+        m.renderOrder = 5;
+        refGroup.add(m);
+      }
+      officialRefMesh = refGroup as unknown as THREE.Mesh;
+      officialRefMesh.visible = open && showOfficialRef;
+      scene.add(officialRefMesh);
+
       surgeSim.setLevel(surgeLevel);
       statusEl.textContent = 'MDT 5 m + vegetació + obstacles actius';
       refreshVisual();
@@ -164,6 +191,7 @@ export function mountSimulations(
     btnSim.setAttribute('aria-expanded', String(open));
     if (overlayMesh) overlayMesh.visible = open && mode !== 'surge';
     if (surgeWaterMesh) surgeWaterMesh.visible = open && mode === 'surge' && surgeLevel > 0.05;
+    if (officialRefMesh) officialRefMesh.visible = open && showOfficialRef;
     if (open) {
       void ensureLoaded();
     }
@@ -247,6 +275,11 @@ export function mountSimulations(
     surgeVal.textContent = `+${surgeLevel.toFixed(1)} m`;
     surgeSim?.setLevel(surgeLevel);
     refreshVisual();
+  });
+
+  officialToggle.addEventListener('change', () => {
+    showOfficialRef = officialToggle.checked;
+    if (officialRefMesh) officialRefMesh.visible = open && showOfficialRef;
   });
 
   return {

@@ -59,6 +59,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'sim.windDir': 'Direcció',
     'sim.ignite': 'Encén focus a la Serralada (o doble clic)',
     'sim.seaRise': 'Pujada del nivell del mar',
+    'sim.officialRef': 'Capa oficial T100/T500 (SNCZI)',
   },
   es: {
     'loading.title': 'Cargando Premià de Mar',
@@ -118,6 +119,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'sim.windDir': 'Dirección',
     'sim.ignite': 'Encender foco en la sierra (o doble clic)',
     'sim.seaRise': 'Subida del nivel del mar',
+    'sim.officialRef': 'Capa oficial T100/T500 (SNCZI)',
   },
   en: {
     'loading.title': 'Loading Premià de Mar',
@@ -177,6 +179,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'sim.windDir': 'Direction',
     'sim.ignite': 'Ignite hillside focus (or double-click)',
     'sim.seaRise': 'Sea-level surge',
+    'sim.officialRef': 'Official T100/T500 layer (SNCZI)',
   },
 };
 

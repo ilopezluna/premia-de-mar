@@ -910,3 +910,7 @@ button {
   gap: 5px;
   margin-top: 2px;
 }
+.sim-ref-toggle {
+  margin-top: 6px;
+  font-size: 11.5px;
+}

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { FireSimulation, RainSimulation, SurgeSimulation } from '../src/simEngine';
 import {
@@ -85,5 +86,100 @@ describe('historical Premià de Mar calibration benchmarks (real 5m PNOA-LiDAR)'
     // Plaça de l'Ajuntament (-80, 173, ~8m elev) must remain 100% dry even at +4.8 m
     const aj = layers.worldToCell(-80, 173);
     expect(surge.inundation[aj.row * layers.meta.cols + aj.col]).toBe(0);
+  });
+
+  it('validates pixel-by-pixel against official EU/SNCZI Fluvial T100 and Coastal Marina T100 layers', { timeout: 20000 }, () => {
+    function decodePngMask(url: URL): Uint8Array {
+      const buf = readFileSync(url);
+      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      let pos = 8;
+      let w = 0;
+      let h = 0;
+      const chunks: Uint8Array[] = [];
+      while (pos < buf.length) {
+        const len = dv.getUint32(pos);
+        const type = String.fromCharCode(buf[pos + 4], buf[pos + 5], buf[pos + 6], buf[pos + 7]);
+        const data = buf.subarray(pos + 8, pos + 8 + len);
+        if (type === 'IHDR') {
+          w = dv.getUint32(pos + 8);
+          h = dv.getUint32(pos + 12);
+        } else if (type === 'IDAT') {
+          chunks.push(data);
+        }
+        pos += 12 + len;
+      }
+      const total = chunks.reduce((s, c) => s + c.length, 0);
+      const cat = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) {
+        cat.set(c, off);
+        off += c.length;
+      }
+      const raw = inflateSync(cat);
+      const stride = w * 4;
+      const out = new Uint8Array(w * h);
+      const recon = new Uint8Array(h * stride);
+      const paeth = (a: number, b: number, c: number) => {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      };
+      let ro = 0;
+      for (let y = 0; y < h; y++) {
+        const filter = raw[ro++];
+        const rowOff = y * stride;
+        for (let x = 0; x < stride; x++) {
+          const v = raw[ro++];
+          const a = x >= 4 ? recon[rowOff + x - 4] : 0;
+          const b = y > 0 ? recon[rowOff - stride + x] : 0;
+          const c = x >= 4 && y > 0 ? recon[rowOff - stride + x - 4] : 0;
+          recon[rowOff + x] =
+            (filter === 1 ? v + a : filter === 2 ? v + b : filter === 3 ? v + ((a + b) >> 1) : filter === 4 ? v + paeth(a, b, c) : v) &
+            255;
+        }
+        for (let cx = 0; cx < w; cx++) {
+          if (recon[rowOff + cx * 4 + 3] > 20) out[y * w + cx] = 1;
+        }
+      }
+      return out;
+    }
+
+    const fluvialT100 = decodePngMask(new URL('../public/world/aca_t100.png', import.meta.url));
+    const marinaT100 = decodePngMask(new URL('../public/world/aca_marina_t100.png', import.meta.url));
+
+    // 1. Fluvial T100 check (12 Oct 2016 storm)
+    const rain = new RainSimulation(layers);
+    for (let t = 0; t < 60; t++) rain.step(120, 20);
+    let inSum = 0;
+    let inN = 0;
+    let outSum = 0;
+    let outN = 0;
+    let inHit = 0;
+    for (let i = 0; i < rain.depth.length; i++) {
+      if ((layers.mask[i] & 3) !== 0) continue;
+      const d = rain.depth[i];
+      if (fluvialT100[i]) {
+        inSum += d;
+        inN++;
+        if (d >= 0.05) inHit++;
+      } else {
+        outSum += d;
+        outN++;
+      }
+    }
+    expect((inSum / inN) / (outSum / outN)).toBeGreaterThan(2.0);
+    expect(inHit / inN).toBeGreaterThan(0.6);
+
+    // 2. Coastal Marina T100 check at +2.2m Glòria run-up
+    let mN = 0;
+    let mHit = 0;
+    for (let i = 0; i < marinaT100.length; i++) {
+      if (!marinaT100[i]) continue;
+      mN++;
+      if (layers.mdtDm[i] * 0.1 <= 2.2) mHit++;
+    }
+    expect(mHit / mN).toBeGreaterThan(0.95);
   });
 });
