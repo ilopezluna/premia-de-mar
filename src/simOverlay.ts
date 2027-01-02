@@ -33,7 +33,7 @@ export function mountSimulations(
 ): SimController {
   let open = false;
   let mode: SimMode = 'rain';
-  let running = true;
+  let running = false;
   let loading = false;
   let workerBusy = false;
   let worker: Worker | null = null;
@@ -366,6 +366,9 @@ export function mountSimulations(
         loading = false;
         setupSceneMeshes(meta);
         statusEl.textContent = 'MDT 2,5 m + velocitat Manning + Web Worker actius';
+        if (mode !== 'surge' && !running) {
+          statsEl.textContent = 'Llest · Prem «Inicia» per començar';
+        }
         sendToWorker({ type: 'surge', levelM: surgeLevel, probe: probeCoords() });
         if (probePoint) {
           sendToWorker({ type: 'inspect', mode, x: probePoint.x, z: probePoint.z });
@@ -481,10 +484,16 @@ export function mountSimulations(
 
   playBtn.addEventListener('click', () => {
     running = !running;
-    playBtn.textContent = running ? 'Pausa' : 'Reprodueix';
+    playBtn.textContent = running ? 'Pausa' : 'Inicia';
+    if (running) {
+      accum = 0;
+      postStep();
+    }
   });
 
   resetBtn.addEventListener('click', () => {
+    running = false;
+    playBtn.textContent = 'Inicia';
     if (mode === 'surge') {
       surgeLevel = 0;
       surgeSlider.value = '0';
@@ -518,8 +527,8 @@ export function mountSimulations(
       rainVal.textContent = `${mm} mm/h`;
       sewerSelect.value = String(sew);
       flowSources = [];
-      running = true;
-      playBtn.textContent = 'Pausa';
+      running = false;
+      playBtn.textContent = 'Inicia';
       sendToWorker({ type: 'reset', mode: 'rain', probe: probeCoords() });
     });
   });
