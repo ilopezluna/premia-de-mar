@@ -150,7 +150,12 @@
           <input id="sim-official-toggle" type="checkbox" />
           <span class="switch"></span>
         </label>
-        <div id="sim-status" class="sim-status">Prem per carregar capes 2,5 m…</div>
+        <div class="sim-footer-row">
+          <div id="sim-status" class="sim-status">Prem per carregar capes 2,5 m…</div>
+          <button id="sim-sources-btn" class="link-btn sim-sources-link" type="button" data-i18n="sim.sourcesLink">
+            Fonts i precisió ↗
+          </button>
+        </div>
       </aside>
 
       <!-- Time of day & weather popover -->
@@ -258,7 +263,7 @@
           </button>
         </div>
         <div class="attribution-row">
-          <span class="attribution-text">ICGC · OpenStreetMap ·</span>
+          <span class="attribution-text">Catastro · IGN LiDAR · ICGC · OSM ·</span>
           <button id="btn-credits" class="link-btn" type="button" data-i18n="hud.sources">Fonts i ajuda</button>
           <button id="btn-help" class="hud-pill icon-only tiny" type="button" title="Ajuda (?)">
             <span class="btn-icon" data-icon="info"></span>
@@ -302,9 +307,10 @@
           <div class="credits-body">
             <h3 data-i18n="credits.controls">Controls</h3>
             <ul class="controls-list" id="controls-list"></ul>
-            <h3 data-i18n="credits.sources">Fonts de dades obertes</h3>
+            <h3 data-i18n="credits.sources">Fonts de dades oficials i precisió</h3>
+            <ul class="controls-list" id="sources-list"></ul>
             <p data-i18n="credits.sourcesDesc">
-              Cartografia i edificis d'OpenStreetMap (ODbL 1.0), ortofoto territorial de l'Institut Cartogràfic i Geològic de Catalunya (ICGC, CC BY 4.0) i motor 3D WebGL amb Three.js. Inspirat en buer.wittek.dev.
+              Motor 3D WebGL (Three.js) en codi obert. Les simulacions són orientatives i no substitueixen els avisos oficials de Protecció Civil ni de l'ACA.
             </p>
           </div>
         </div>

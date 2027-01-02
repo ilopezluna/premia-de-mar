@@ -278,6 +278,12 @@ async function init() {
     const list = document.getElementById('controls-list')!;
     const keys = ['ctrl.drag', 'ctrl.pan', 'ctrl.wheel', 'ctrl.wasd', 'ctrl.dblclick', 'ctrl.keys'];
     list.innerHTML = keys.map((k) => `<li>${t(lang, k)}</li>`).join('');
+
+    const sourcesList = document.getElementById('sources-list');
+    if (sourcesList) {
+      const srcKeys = ['src.buildings', 'src.terrain', 'src.streets', 'src.ortho', 'src.calibration'];
+      sourcesList.innerHTML = srcKeys.map((k) => `<li>${t(lang, k)}</li>`).join('');
+    }
   }
 
   // Mode switcher
@@ -531,6 +537,7 @@ async function init() {
   }
   document.getElementById('btn-credits')!.addEventListener('click', openCredits);
   document.getElementById('btn-help')!.addEventListener('click', openCredits);
+  document.getElementById('sim-sources-btn')?.addEventListener('click', openCredits);
 
   document.getElementById('btn-photo')!.addEventListener('click', () => {
     composer.render();

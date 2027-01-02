@@ -899,10 +899,21 @@ button {
   font-size: 11px;
   color: #ffd485;
 }
+.sim-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
 .sim-status {
-  margin-top: 4px;
   font-size: 10.5px;
   color: #9ba5a8;
+}
+.sim-sources-link {
+  font-size: 10.5px;
+  color: #ffd485;
+  white-space: nowrap;
 }
 .sim-presets {
   display: flex;
