@@ -1,12 +1,14 @@
 {
-  "cols": 820,
-  "rows": 666,
-  "cellWidthM": 4.983,
-  "cellHeightM": 5.014,
+  "cols": 1640,
+  "rows": 1332,
+  "cellWidthM": 2.491,
+  "cellHeightM": 2.507,
   "offsetX": -25.02,
   "offsetZ": -144.72,
   "widthM": 4085.9,
   "heightM": 3339.6,
+  "file": "sim-layers.bin.gz",
+  "compressed": "gzip",
   "sources": {
     "mdt": "IGN PNOA-LiDAR Elevacion4258_2 (2m MDT)",
     "vegetation": "IGN PNOA-LiDAR mdsn_v025 (2.5m normalized vegetation height)",
@@ -14,11 +16,11 @@
     "roads": "OpenStreetMap"
   },
   "stats": {
-    "bldgCells": 37228,
-    "roadCells": 40051,
-    "vegCells": 148167,
-    "seaCells": 195660,
-    "waterwayCells": 5898,
-    "underpassCells": 436
+    "bldgCells": 112421,
+    "roadCells": 160120,
+    "vegCells": 592404,
+    "seaCells": 782772,
+    "waterwayCells": 23607,
+    "underpassCells": 1391
   }
 }

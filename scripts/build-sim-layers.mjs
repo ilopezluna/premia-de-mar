@@ -1,15 +1,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORLD_DIR = path.resolve(__dirname, '../public/world');
 const WORLD_JSON = path.join(WORLD_DIR, 'premia.json');
 const SIM_META_JSON = path.join(WORLD_DIR, 'sim-layers.json');
-const SIM_BIN = path.join(WORLD_DIR, 'sim-layers.bin');
+const SIM_BIN_GZ = path.join(WORLD_DIR, 'sim-layers.bin.gz');
 
-const SIM_COLS = 820;
-const SIM_ROWS = 666;
+const SIM_COLS = 1640;
+const SIM_ROWS = 1332;
 const TERRAIN_COLS = 256;
 const TERRAIN_ROWS = 200;
 
@@ -190,9 +191,9 @@ async function main() {
     }
   }
 
-  // Smooth 1m integer terraces of IGN mdt_2m.tif into continuous decimeter slopes on land (6 passes)
+  // Smooth 1m integer terraces of IGN mdt_2m.tif into continuous decimeter slopes on land (20 passes at 2.5m matches 6 passes at 5m)
   let smoothElev = new Float32Array(rawElev);
-  for (let pass = 0; pass < 6; pass++) {
+  for (let pass = 0; pass < 20; pass++) {
     const next = new Float32Array(smoothElev);
     for (let r = 1; r < SIM_ROWS - 1; r++) {
       const ro = r * SIM_COLS;
@@ -261,7 +262,7 @@ async function main() {
         waterwayCells += carvePolyline(pts, 6.0, 8, 8); // bit 3 = waterway, carve 0.8m bed
       }
       if (el.tags?.tunnel === 'yes' && el.tags?.highway) {
-        underpassCells += carvePolyline(pts, 5.5, 16, 15); // bit 4 = underpass, carve 1.5m depression
+        underpassCells += carvePolyline(pts, 4.5, 16, 15); // bit 4 = underpass, carve 1.5m depression
       }
     }
   }
@@ -298,17 +299,10 @@ async function main() {
     const r0 = Math.max(0, Math.floor((bMinZ - minZ) / cellH));
     const r1 = Math.min(SIM_ROWS - 1, Math.floor((bMaxZ - minZ) / cellH));
     for (let r = r0; r <= r1; r++) {
-      const zA = minZ + (r + 0.25) * cellH;
-      const zB = minZ + (r + 0.75) * cellH;
+      const pz = minZ + (r + 0.5) * cellH;
       for (let c = c0; c <= c1; c++) {
-        const xA = minX + (c + 0.25) * cellW;
-        const xB = minX + (c + 0.75) * cellW;
-        if (
-          pointInRing(xA, zA, b.p) ||
-          pointInRing(xB, zA, b.p) ||
-          pointInRing(xA, zB, b.p) ||
-          pointInRing(xB, zB, b.p)
-        ) {
+        const px = minX + (c + 0.5) * cellW;
+        if (pointInRing(px, pz, b.p)) {
           markBldgCell(r, c);
         }
       }
@@ -349,13 +343,15 @@ async function main() {
     }
   }
 
-  // Pack binary buffer: [mdtDm (Int16, 2N)] [vegM (Uint8, N)] [mask (Uint8, N)]
+  // Pack binary buffer: [mdtDm (Int16, 2N)] [vegM (Uint8, N)] [mask (Uint8, N)] and gzip-compress for fast web delivery
   const outBuf = Buffer.allocUnsafe(N * 4);
   Buffer.from(mdtDm.buffer, mdtDm.byteOffset, mdtDm.byteLength).copy(outBuf, 0);
   Buffer.from(vegM.buffer, vegM.byteOffset, vegM.byteLength).copy(outBuf, N * 2);
   Buffer.from(mask.buffer, mask.byteOffset, mask.byteLength).copy(outBuf, N * 3);
 
-  await fs.writeFile(SIM_BIN, outBuf);
+  const gzBuf = gzipSync(outBuf, { level: 9 });
+  await fs.writeFile(SIM_BIN_GZ, gzBuf);
+  await fs.rm(path.join(WORLD_DIR, 'sim-layers.bin'), { force: true });
   await fs.writeFile(
     SIM_META_JSON,
     JSON.stringify(
@@ -368,6 +364,8 @@ async function main() {
         offsetZ: +offsetZ.toFixed(2),
         widthM: meta.widthM,
         heightM: meta.heightM,
+        file: 'sim-layers.bin.gz',
+        compressed: 'gzip',
         sources: {
           mdt: 'IGN PNOA-LiDAR Elevacion4258_2 (2m MDT)',
           vegetation: 'IGN PNOA-LiDAR mdsn_v025 (2.5m normalized vegetation height)',
@@ -394,8 +392,8 @@ async function main() {
   await fs.writeFile(WORLD_JSON, JSON.stringify(world));
 
   console.log(
-    `Generated sim-layers.bin (${(outBuf.length / 1024).toFixed(0)} KB, ${SIM_COLS}x${SIM_ROWS} @ ~${cellW.toFixed(1)}m):`,
-    { bldgCells, roadCells, vegCells, seaCells },
+    `Generated sim-layers.bin.gz (${(gzBuf.length / 1024).toFixed(0)} KB gz / ${(outBuf.length / 1024).toFixed(0)} KB raw, ${SIM_COLS}x${SIM_ROWS} @ ~${cellW.toFixed(1)}m):`,
+    { bldgCells, roadCells, vegCells, seaCells, waterwayCells, underpassCells },
   );
   console.log(`Upgraded premia.json terrain elevation grid to ${TERRAIN_COLS}x${TERRAIN_ROWS} PNOA-LiDAR MDT.`);
 }

@@ -13,6 +13,8 @@ export interface SimLayersMeta {
   offsetZ: number;
   widthM: number;
   heightM: number;
+  file?: string;
+  compressed?: 'gzip';
   sources: Record<string, string>;
   stats: {
     bldgCells: number;
@@ -111,15 +113,20 @@ export function parseSimLayers(meta: SimLayersMeta, buffer: ArrayBuffer): SimLay
 }
 
 export async function loadSimLayers(baseUrl = './world'): Promise<SimLayers> {
-  const [meta, buffer] = await Promise.all([
-    fetch(`${baseUrl}/sim-layers.json`).then((r) => {
-      if (!r.ok) throw new Error(`Failed to load sim-layers.json: ${r.status}`);
-      return r.json() as Promise<SimLayersMeta>;
-    }),
-    fetch(`${baseUrl}/sim-layers.bin`).then((r) => {
-      if (!r.ok) throw new Error(`Failed to load sim-layers.bin: ${r.status}`);
-      return r.arrayBuffer();
-    }),
-  ]);
+  const metaRes = await fetch(`${baseUrl}/sim-layers.json`);
+  if (!metaRes.ok) throw new Error(`Failed to load sim-layers.json: ${metaRes.status}`);
+  const meta = (await metaRes.json()) as SimLayersMeta;
+
+  const file = meta.file ?? 'sim-layers.bin';
+  const binRes = await fetch(`${baseUrl}/${file}`);
+  if (!binRes.ok) throw new Error(`Failed to load ${file}: ${binRes.status}`);
+
+  let buffer: ArrayBuffer;
+  if (meta.compressed === 'gzip' && binRes.body) {
+    const decompressed = binRes.body.pipeThrough(new DecompressionStream('gzip'));
+    buffer = await new Response(decompressed).arrayBuffer();
+  } else {
+    buffer = await binRes.arrayBuffer();
+  }
   return parseSimLayers(meta, buffer);
 }

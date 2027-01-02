@@ -419,10 +419,38 @@ describe('physical simulation engines (rain, wildfire, coastal surge)', () => {
     const pBldg = inspectSimulationPoint(layers, 'rain', 0, 0, rain, fire, null);
     expect(pBldg.surface).toBe('building');
     expect(['low', 'sidewalk', 'entry']).toContain(pBldg.doorwayRisk);
+    expect(pBldg.waterSpeedMs).toBeGreaterThanOrEqual(0);
+    expect(['low', 'moderate', 'high']).toContain(pBldg.hazard);
 
     const pFire = inspectSimulationPoint(layers, 'fire', -5, -10, rain, fire, null);
     expect(pFire.surface).toBe('forest');
     expect(pFire.fireState).toBe('burning');
+  });
+
+  it('computes Manning flow velocity downhill faster on smooth paved roads than vegetated slopes and exports coarse flow field', () => {
+    const layers = makeSyntheticLayers();
+    // Mark col 1 as paved road and col 5 as vegetated slope on row 2 (both slope South +Z)
+    layers.mask[2 * 7 + 1] |= 4; // SIM_MASK_ROAD
+    const rain = new RainSimulation(layers);
+    rain.depth[2 * 7 + 1] = 0.25;
+    rain.depth[2 * 7 + 5] = 0.25;
+
+    const roadFlow = rain.sampleFlowAtCell(1, 2);
+    const forestFlow = rain.sampleFlowAtCell(5, 2);
+    expect(roadFlow.vz).toBeGreaterThan(0); // downhill South (+Z)
+    expect(roadFlow.speedMs).toBeGreaterThan(forestFlow.speedMs);
+    expect(roadFlow.speedMs).toBeLessThanOrEqual(6.0);
+
+    const dryFlow = rain.sampleFlowAtCell(3, 3);
+    expect(dryFlow.speedMs).toBe(0);
+
+    const field = new Float32Array(2 * 2 * 2);
+    rain.writeFlowField(2, 2, field);
+    let maxMag = 0;
+    for (let i = 0; i < field.length; i += 2) {
+      maxMag = Math.max(maxMag, Math.hypot(field[i], field[i + 1]));
+    }
+    expect(maxMag).toBeGreaterThan(0.5);
   });
 });
 
